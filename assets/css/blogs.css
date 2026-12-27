@@ -1,5 +1,5 @@
 /* ── Reset dark header inherits from style.css ── */
-    body { background: #f5f3ef; color: #1a1a1a; font-family: 'Source Serif 4', Georgia, serif; }
+    body { background: #c5c5c5; color: #1a1a1a; font-family: 'Source Serif 4', Georgia, serif; }
 
     /* ── Newspaper hero ── */
     .blog-masthead {
@@ -101,7 +101,7 @@
       display: flex; align-items: center; justify-content: center;
       color: #bbb;
     }
-    .blog-featured-content {}
+    
     .blog-category-tag {
       font-family: 'Inter', sans-serif;
       font-size: 0.68rem;
