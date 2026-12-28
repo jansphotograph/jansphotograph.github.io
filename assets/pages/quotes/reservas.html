@@ -99,6 +99,18 @@
     .field-hint.is-error { color:#fca5a5; }
     .res-subtitle { font-size:.78rem; font-weight:700; color:#fff; margin:4px 0 8px; }
     .res-subtitle span { display:block; font-weight:400; color:#888; font-size:.74rem; margin-top:2px; }
+    .res-subtitle .res-subtitle-main { color:#fff; font-weight:700; font-size:.78rem; margin:0; }
+    .opt-group { border:none; padding:0; margin:0 0 18px; min-width:0; }
+    .opt-group legend { font-size:.78rem; font-weight:700; color:#fff; margin-bottom:8px; padding:0; }
+    .opt-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .opt-list { display:flex; flex-direction:column; gap:8px; }
+    .opt-card { display:flex; align-items:center; gap:10px; background:#111; border:1px solid rgba(255,255,255,.1); border-radius:10px; padding:12px 14px; cursor:pointer; font-size:.86rem; font-weight:600; color:#fff; }
+    .opt-card input { width:17px; height:17px; accent-color:#e91e8c; flex-shrink:0; margin:0; }
+    .opt-card:has(input:checked) { border-color:#e91e8c; background:rgba(233,30,140,.08); }
+    .opt-card small { display:block; font-weight:400; color:#999; font-size:.74rem; }
+    .opt-card .opt-precio { margin-left:auto; color:#e91e8c; white-space:nowrap; }
+    .opt-group.is-invalid .opt-card { border-color:#ef4444; }
+    @media(max-width:500px){ .opt-grid{ grid-template-columns:1fr; } }
     .res-row-2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
     @media(max-width:500px){ .res-row-2{ grid-template-columns:1fr; } }
 
@@ -266,21 +278,42 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             Tus datos
           </div>
-          <p class="res-subtitle">¿Quién recibirá la sesión? <span>Un nombre y un apellido, tal como aparecerán en la factura.</span></p>
+          <div class="res-field" id="planField">
+            <label for="rPlan" id="rPlanLabel">Plan</label>
+            <select id="rPlanSel" onchange="onPlanChange()" aria-label="Plan" style="display:none"></select>
+            <input type="text" id="rPlan" maxlength="150" placeholder="Sin plan específico" />
+            <div class="field-hint" id="planHint" aria-live="polite"></div>
+          </div>
+
+          <fieldset class="opt-group" id="edadField">
+            <legend>¿Para quién es la sesión? *</legend>
+            <div class="opt-grid">
+              <label class="opt-card"><input type="radio" name="rEdad" value="adulto" onchange="aplicarReglasPlan()" /> <span>🧑 Adulto <small>18 años o más</small></span></label>
+              <label class="opt-card"><input type="radio" name="rEdad" value="menor" onchange="aplicarReglasPlan()" /> <span>🧒 Niño/a o menor de edad</span></label>
+            </div>
+          </fieldset>
+
+          <p class="res-subtitle"><span class="res-subtitle-main" id="personaTitulo">¿Quién recibirá la sesión?</span> <span>Un nombre y un apellido, tal como aparecerán en la factura.</span></p>
           <div class="res-row-2">
             <div class="res-field"><label for="rNombre">Nombre *</label><input type="text" id="rNombre" maxlength="40" autocomplete="given-name" placeholder="Ej: Pedro" /></div>
             <div class="res-field"><label for="rApellido">Apellido *</label><input type="text" id="rApellido" maxlength="40" autocomplete="family-name" placeholder="Ej: González o De León" /></div>
           </div>
-          <p class="res-subtitle">Padre, madre o tutor responsable <span>Opcional — solo si la sesión es para un niño/a o quinceañera.</span></p>
-          <div class="res-row-2">
-            <div class="res-field"><label for="rTutorNombre">Nombre del tutor</label><input type="text" id="rTutorNombre" maxlength="40" placeholder="Ej: María" /></div>
-            <div class="res-field"><label for="rTutorApellido">Apellido del tutor</label><input type="text" id="rTutorApellido" maxlength="40" placeholder="Ej: Rodríguez" /></div>
+          <div class="res-field" id="cumpleField" style="display:none">
+            <label for="rFechaEspecial" id="cumpleLabel">Fecha de cumpleaños *</label>
+            <input type="date" id="rFechaEspecial" style="cursor:pointer" />
           </div>
+          <div id="tutorField" style="display:none">
+            <p class="res-subtitle">Padre, madre o tutor responsable <span>Obligatorio porque la sesión es para un menor de edad.</span></p>
+            <div class="res-row-2">
+              <div class="res-field"><label for="rTutorNombre">Nombre del tutor *</label><input type="text" id="rTutorNombre" maxlength="40" placeholder="Ej: María" /></div>
+              <div class="res-field"><label for="rTutorApellido">Apellido del tutor *</label><input type="text" id="rTutorApellido" maxlength="40" placeholder="Ej: Rodríguez" /></div>
+            </div>
+          </div>
+          <p class="res-subtitle">Contacto <span>Te escribiremos aquí para confirmar la reserva.</span></p>
           <div class="res-row-2">
             <div class="res-field"><label for="rTel">Teléfono *</label><input type="tel" id="rTel" maxlength="25" autocomplete="tel" inputmode="tel" placeholder="+507 6000-0000" /></div>
             <div class="res-field"><label for="rEmail">Correo *</label><input type="email" id="rEmail" maxlength="160" autocomplete="email" placeholder="tu@correo.com" /></div>
           </div>
-          <div class="res-field"><label>Plan seleccionado</label><input type="text" id="rPlan" maxlength="150" placeholder="Sin plan específico" /></div>
           <div class="res-row-2">
             <div class="res-field">
               <label>Fecha de la sesión *</label>
@@ -291,11 +324,6 @@
               <input type="text" id="rHora" placeholder="Selecciona en el calendario" readonly style="cursor:default;color:#888" />
             </div>
           </div>
-          <div class="res-field">
-            <label style="line-height:1.4">Fecha especial (cumpleaños) *</label>
-            <input type="date" id="rFechaEspecial" style="cursor:pointer" />
-          </div>
-          
           <div class="ext-box" id="exteriorBox">
             <label class="ext-toggle" id="exteriorToggleLabel">
               <input type="checkbox" id="rExterior" onchange="toggleExterior()" />
@@ -331,6 +359,11 @@
           </div>
 
           
+          <fieldset class="opt-group" id="maqField" style="display:none;margin-top:16px">
+            <legend>💄 ¿Quieres maquillaje?</legend>
+            <div class="opt-list" id="maqOpciones"></div>
+          </fieldset>
+
           <div class="res-field">
             <label>¿Cómo planeas hacer el abono?</label>
             <select id="rMetodoAbono" style="width:100%;background:#0d0d0d;border:1px solid rgba(255,255,255,0.1);border-radius:9px;color:#fff;font-size:0.88rem;padding:10px 14px;outline:none;font-family:inherit;cursor:pointer">
@@ -342,7 +375,7 @@
           </div>
 
           
-          <div class="res-field"><label>Notas</label><textarea id="rNotas" maxlength="1000" placeholder="Locación, requerimientos especiales..."></textarea></div>
+          <div class="res-field"><label>Notas</label><textarea id="rNotas" maxlength="800" placeholder="Locación, requerimientos especiales..."></textarea></div>
 
           
           <div id="resumenPrecio" style="display:none;background:rgba(199,30,95,0.08);border:1px solid rgba(199,30,95,0.2);border-radius:12px;padding:14px 16px;margin-bottom:4px">
@@ -530,7 +563,7 @@ function showNotas(texto) {
 async function syncCalendarioFromSupabase() {
   if (!sbClient) return false;
   try {
-    const {data: data, error: error} = await sbClient.from("calendario").select("id,fecha,block_type,hora_inicio,hora_fin");
+    const {data: data, error: error} = await sbClient.from("calendario").select("id,fecha,block_type,hora_inicio,hora_fin").gte("fecha", ahoraPanama().fecha);
     if (error || !data) return false;
     const cal = {};
     data.forEach(row => {
@@ -551,12 +584,18 @@ async function syncCalendarioFromSupabase() {
   }
 }
 
+// Hora del estudio, no la del dispositivo del cliente
+function ahoraPanama() {
+  const p = {};
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Panama", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date).forEach(x => { p[x.type] = x.value; });
+  return { fecha: `${p.year}-${p.month}-${p.day}`, hora: parseInt(p.hour, 10) };
+}
+
 let _actualizando = null;
 
 function actualizarDisponibilidad() {
   if (!_actualizando) _actualizando = (async () => {
-    const okCal = await syncCalendarioFromSupabase();
-    await syncAvailabilityFromSupabase();
+    const [okCal, okRes] = await Promise.all([ syncCalendarioFromSupabase(), syncAvailabilityFromSupabase() ]);
     if (!okCal) {
       const el = document.getElementById("calSync");
       if (el) {
@@ -573,6 +612,8 @@ function actualizarDisponibilidad() {
     }
     renderCal();
     if (selectedDate) renderTimeSlots(selectedDate);
+    // true solo si se pudo comprobar todo en línea
+    return okCal && okRes;
   })().finally(() => { _actualizando = null; });
   return _actualizando;
 }
@@ -586,7 +627,7 @@ async function syncAvailabilityFromSupabase() {
   };
   if (!sbClient) {
     setSync("warn", "⚠️ No pudimos verificar la disponibilidad en línea. Te confirmaremos el horario por WhatsApp.");
-    return;
+    return false;
   }
   try {
     // Solo datos de disponibilidad (sin nombres/teléfonos): función pública en Supabase
@@ -594,10 +635,10 @@ async function syncAvailabilityFromSupabase() {
     if (error) {
       console.error("syncAvailabilityFromSupabase error:", error.message || JSON.stringify(error));
       setSync("warn", "⚠️ No pudimos verificar la disponibilidad en línea. Te confirmaremos el horario por WhatsApp.");
-      return;
+      return false;
     }
     setSync("ok");
-    if (!data) return;
+    if (!data) return true;
     const byId = new Map(reservas.map(r => [ r.id, r ]));
     data.forEach(remote => {
       const existing = byId.get(remote.id);
@@ -629,9 +670,11 @@ async function syncAvailabilityFromSupabase() {
     localStorage.setItem("jans_reservas", JSON.stringify(reservas));
     renderCal();
     if (selectedDate) renderTimeSlots(selectedDate);
+    return true;
   } catch (e) {
     console.warn("No se pudo sincronizar disponibilidad desde Supabase:", e);
     setSync("warn", "⚠️ No pudimos verificar la disponibilidad en línea. Te confirmaremos el horario por WhatsApp.");
+    return false;
   }
 }
 
@@ -756,6 +799,9 @@ function getDayEvents(ds) {
 function getBlockedHours(ds) {
   const blocked = new Set;
   if (!ds) return blocked;
+  // Hoy: las horas que ya pasaron
+  const ahora = ahoraPanama();
+  if (ds <= ahora.fecha) HOUR_VALS.forEach(hv => { if (ds < ahora.fecha || hv <= ahora.hora) blocked.add(hv); });
   reservas.filter(r => r.fecha === ds && (r.status === "confirmed" || r.status === "completed")).forEach(r => {
     const unidad = r.bloqueoUnidad || "horas";
     if (unidad === "dia") {
@@ -824,7 +870,7 @@ function renderTimeSlots(ds) {
 }
 
 function pickHour(hv, label, blocked) {
-  if (blocked) return;
+  if (blocked || !selectedDate || isDayBlocked(selectedDate) || getBlockedHours(selectedDate).has(hv)) return;
   selectedHour = hv;
   document.getElementById("rHora").value = label;
   renderTimeSlots(selectedDate);
@@ -968,22 +1014,168 @@ async function loadTarifasYPlan(params) {
       try { localStorage.setItem("jans_tarifas", JSON.stringify(t)); } catch (e) {}
     }
   }) ];
-  if (window._planId) {
-    // El tipo y el precio del plan se confirman con Supabase (no se confía en la URL)
-    tareas.push(JansPub.table("planes_publicos?select=id,nombre,precio,ubicacion&id=eq." + encodeURIComponent(window._planId)).then(rows => {
-      const pl = rows && rows[0];
-      if (!pl) return;
-      window._planUbicacion = pl.ubicacion === "exterior" || pl.ubicacion === "ambos" ? pl.ubicacion : "estudio";
-      const precio = parseFloat(pl.precio) || 0;
-      window._planPrecio = precio;
-      document.getElementById("rPlan").value = pl.nombre + " ($" + precio + ")";
-      const badge = document.getElementById("planBadge");
-      badge.textContent = "Plan: " + pl.nombre + " — $" + precio + (window._planUbicacion === "exterior" ? " · 🌿 Exterior" : window._planUbicacion === "ambos" ? " · 🏠🌿 Estudio o exterior" : " · 🏠 Estudio");
-    }).catch(() => {}));
-  }
+  tareas.push(cargarPlanes(params));
+  tareas.push(JansPub.json("reserva_planes").then(r => { if (r && typeof r === "object") _reglasPlanes = r; }).catch(() => {}));
+  tareas.push(cargarMaquillaje());
   await Promise.all(tareas);
   applyPlanUbicacion();
+  aplicarReglasPlan();
 }
+
+// ── Plan elegido y datos que hace falta pedir ──
+let _planes = [];
+
+let _reglasPlanes = {};       // excepciones por plan, desde Catálogo → Planes Públicos
+
+let _maqServicios = [];       // servicios adicionales de maquillaje
+
+const sinTildes = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+async function cargarPlanes(params) {
+  try {
+    const [planes, cats] = await Promise.all([
+      JansPub.table("planes_publicos?select=id,nombre,precio,ubicacion,categoria,incluye&order=orden.asc"),
+      JansPub.table("categorias?select=slug,nombre,oculta&order=orden.asc")
+    ]);
+    if (!planes || !planes.length) return;
+    _planes = planes;
+    const nombre = params.get("plan") || "", precio = parseFloat(params.get("precio"));
+    // Enlaces con id; si son antiguos, por nombre y precio
+    const actual = planes.find(p => p.id === window._planId) || (!window._planId && nombre && (planes.find(p => p.nombre === nombre && parseFloat(p.precio) === precio) || planes.find(p => p.nombre === nombre)));
+    const ocultas = new Set(cats.filter(c => c.oculta).map(c => c.slug));
+    const grupos = cats.filter(c => !c.oculta).map(c => [ c.slug, c.nombre ]);
+    planes.forEach(p => {
+      if (p.categoria !== "todos" && !ocultas.has(p.categoria) && !grupos.some(g => g[0] === p.categoria)) grupos.push([ p.categoria, "Otros" ]);
+    });
+    grupos.push([ "todos", "Para cualquier sesión" ]);
+    const opcion = p => new Option(p.nombre + " — " + money(p.precio), p.id);
+    const sel = document.getElementById("rPlanSel");
+    sel.replaceChildren(new Option("Aún no lo sé, quiero asesoría", ""));
+    grupos.forEach(([slug, titulo]) => {
+      const lista = planes.filter(p => (p.categoria || "todos") === slug);
+      if (!lista.length) return;
+      const g = document.createElement("optgroup");
+      g.label = titulo;
+      lista.forEach(p => g.appendChild(opcion(p)));
+      sel.appendChild(g);
+    });
+    if (actual && ocultas.has(actual.categoria)) sel.appendChild(opcion(actual));
+    sel.value = actual ? actual.id : "";
+    sel.style.display = "";
+    document.getElementById("rPlan").type = "hidden";
+    document.getElementById("rPlanLabel").htmlFor = "rPlanSel";
+    if (!actual && (nombre || window._planId)) document.getElementById("planHint").textContent = "El plan del enlace ya no está disponible. Elige otro o pide asesoría.";
+    onPlanChange(true);
+  } catch (e) {
+    console.warn("cargarPlanes:", e);
+  }
+}
+
+function planActual() {
+  return _planes.find(p => p.id === window._planId) || null;
+}
+
+function onPlanChange(inicial) {
+  const pl = _planes.find(p => p.id === document.getElementById("rPlanSel").value) || null;
+  const antes = window._planUbicacion;
+  window._planId = pl ? pl.id : "";
+  window._planPrecio = pl ? parseFloat(pl.precio) || 0 : 0;
+  window._planUbicacion = pl && (pl.ubicacion === "exterior" || pl.ubicacion === "ambos") ? pl.ubicacion : "estudio";
+  document.getElementById("rPlan").value = pl ? pl.nombre + " ($" + window._planPrecio + ")" : "";
+  const badge = document.getElementById("planBadge");
+  badge.style.display = pl ? "inline-flex" : "none";
+  if (pl) badge.textContent = "Plan: " + pl.nombre + " — $" + window._planPrecio + (window._planUbicacion === "exterior" ? " · 🌿 Exterior" : window._planUbicacion === "ambos" ? " · 🏠🌿 Estudio o exterior" : " · 🏠 Estudio");
+  if (inicial !== true) document.getElementById("planHint").textContent = "";
+  // El exterior marcado por un plan de exterior no debe quedarse al cambiar a otro
+  if (antes === "exterior" && window._planUbicacion !== "exterior") {
+    document.getElementById("rExterior").checked = false;
+    toggleExterior();
+  }
+  applyPlanUbicacion();
+  aplicarReglasPlan();
+}
+
+/** Qué pedir para el plan elegido. Lo que se configure en Catálogo manda sobre lo automático. */
+function reglasPlan() {
+  const pl = planActual();
+  const fija = pl && _reglasPlanes[pl.id] || {};
+  const t = pl ? sinTildes((pl.categoria || "").replace(/-/g, " ") + " " + pl.nombre) : "";
+  const infantil = /\b(xv|quince\w*|infantil\w*|nin[oa]s?|kids?|bebes?)\b/.test(t);
+  const incluye = pl && (pl.incluye || []).map(sinTildes).some(x => /maquillaje/.test(x) && !/\b(sin|no)\b/.test(x));
+  return {
+    cumple: fija.cumple ? fija.cumple === "si" : infantil || /\bcumple/.test(t),
+    edad: fija.edad || (infantil ? "menor" : /\b(boda|gastronom\w*)\b/.test(t) ? "adulto" : "ambos"),
+    maq: fija.maq || (incluye ? "incluido" : /\bgastronom/.test(t) ? "no" : "opcional")
+  };
+}
+
+function edadElegida() {
+  const e = reglasPlan().edad;
+  return e === "ambos" ? (document.querySelector('input[name="rEdad"]:checked') || {}).value || "" : e;
+}
+
+function aplicarReglasPlan() {
+  const r = reglasPlan(), edad = edadElegida(), menor = edad === "menor";
+  const ver = (id, si) => { document.getElementById(id).style.display = si ? "" : "none"; };
+  ver("edadField", r.edad === "ambos");
+  ver("tutorField", menor);
+  ver("cumpleField", r.cumple);
+  if (edad) document.getElementById("edadField").classList.remove("is-invalid");
+  document.getElementById("personaTitulo").textContent = menor ? "Nombre del niño/a, quinceañera o menor" : "¿Quién recibirá la sesión?";
+  document.getElementById("cumpleLabel").textContent = menor ? "Fecha de cumpleaños del niño/a, quinceañera o menor *" : "Fecha de cumpleaños *";
+  renderMaquillaje(r.maq);
+  updateResumen();
+}
+
+// ── Maquillaje ──
+async function cargarMaquillaje() {
+  try {
+    const [cats, items] = await Promise.all([
+      JansPub.table("servicios_categorias?visible=eq.true&select=nombre"),
+      JansPub.table("servicios_adicionales?select=nombre,precio,categoria&order=nombre.asc")
+    ]);
+    const visibles = new Set(cats.map(c => c.nombre));
+    _maqServicios = items.filter(s => visibles.has(s.categoria || "General") && /maquilla|make\s?up/.test(sinTildes(s.categoria + " " + s.nombre))).map(s => ({ nombre: s.nombre, precio: parseFloat(s.precio) || 0 }));
+  } catch (e) {
+    console.warn("cargarMaquillaje:", e);
+  }
+}
+
+function renderMaquillaje(modo) {
+  const box = document.getElementById("maqOpciones");
+  document.getElementById("maqField").style.display = modo === "no" ? "none" : "";
+  const opciones = modo === "no" ? [] : modo === "incluido"
+    ? [ [ "incluido", "Sí, el maquillaje incluido en mi plan", "Incluido" ], [ "", "No, gracias", "" ] ]
+    : [ [ "", "No, gracias", "" ], ..._maqServicios.length ? _maqServicios.map((s, i) => [ "s" + i, "Sí: " + s.nombre, s.precio > 0 ? "+" + money(s.precio) : "Por confirmar" ]) : [ [ "interes", "Sí, me interesa", "Por confirmar" ] ] ];
+  const clave = JSON.stringify(opciones);
+  if (box.dataset.clave === clave) return;
+  box.dataset.clave = clave;
+  const antes = (box.querySelector("input:checked") || {}).value;
+  const elegido = opciones.some(o => o[0] === antes) && antes ? antes : (opciones[0] || [ "" ])[0];
+  box.innerHTML = opciones.map(([v, texto, precio]) => `<label class="opt-card"><input type="radio" name="rMaq" value="${v}" onchange="updateResumen()"${v === elegido ? " checked" : ""} /> <span>${JansPub.esc(texto)}</span>${precio ? `<span class="opt-precio">${JansPub.esc(precio)}</span>` : ""}</label>`).join("");
+}
+
+/** { texto, precio (null = por confirmar), servicio } o null si no quiere maquillaje. */
+function maquillajeElegido() {
+  const v = (document.querySelector('input[name="rMaq"]:checked') || {}).value || "";
+  if (v === "incluido") return { texto: "Incluido en el plan", precio: 0 };
+  if (v === "interes") return { texto: "Sí, le interesa (precio por confirmar)", precio: null };
+  const s = /^s\d+$/.test(v) && _maqServicios[+v.slice(1)];
+  if (!s) return null;
+  return { texto: s.nombre + (s.precio > 0 ? " (+" + money(s.precio) + ")" : " (precio por confirmar)"), precio: s.precio > 0 ? s.precio : null, servicio: s };
+}
+
+/** Total estimado y lo que falta por confirmar, igual en el resumen y en WhatsApp. */
+function totalEstimado() {
+  const personas = document.getElementById("rPersonasCheck").checked ? _personasNum : 0;
+  const maq = maquillajeElegido();
+  const pendiente = [];
+  if (document.getElementById("rExterior").checked) pendiente.push("transporte");
+  if (maq && maq.precio === null) pendiente.push("maquillaje");
+  const total = (window._planPrecio || 0) + personas * PRECIO_PERSONA + (cambioAExterior() ? window._tarifaExterior || 0 : 0) + (maq && maq.precio || 0);
+  return { total: total, pendiente: pendiente, texto: money(total) + (pendiente.length ? " + " + pendiente.join(" + ") : "") };
+}
+
 
 const PRECIO_PERSONA = 5;
 
@@ -1010,8 +1202,8 @@ function updateResumen() {
   const tarifa = cambio ? window._tarifaExterior || 0 : 0;
   const personas = document.getElementById("rPersonasCheck").checked ? _personasNum : 0;
   const costoPersonas = personas * PRECIO_PERSONA;
-  const total = planPrecio + costoPersonas + tarifa;
-  const mostrar = planPrecio > 0 || personas > 0 || exterior;
+  const maq = maquillajeElegido();
+  const mostrar = planPrecio > 0 || personas > 0 || exterior || !!maq;
   document.getElementById("resumenPrecio").style.display = mostrar ? "block" : "none";
   const ackErr = document.getElementById("exteriorAckError");
   if (ackErr && document.getElementById("rExteriorAcepto")?.checked) ackErr.hidden = true;
@@ -1021,9 +1213,10 @@ function updateResumen() {
   if (planPrecio > 0) lineas += row(document.getElementById("rPlan").value || "Plan seleccionado", money(planPrecio), "#fff");
   if (personas > 0) lineas += row(`${personas} persona${personas > 1 ? "s" : ""} adicional${personas > 1 ? "es" : ""} (×$${PRECIO_PERSONA})`, money(costoPersonas), "#e91e8c");
   if (cambio) lineas += row("Tarifa de exterior (cambio de estudio a exterior)", tarifa > 0 ? money(tarifa) : "Sin costo", "#e91e8c");
+  if (maq) lineas += row("Maquillaje" + (maq.servicio ? ": " + maq.servicio.nombre : ""), maq.precio === null ? "Por confirmar" : maq.precio > 0 ? money(maq.precio) : "Incluido", maq.precio === null ? "#f59e0b" : "#e91e8c");
   if (exterior) lineas += row("Transporte (según distancia)", "Por confirmar", "#f59e0b");
   document.getElementById("resumenLineas").innerHTML = lineas;
-  document.getElementById("resumenTotal").textContent = money(total) + (exterior ? " + transporte" : "");
+  document.getElementById("resumenTotal").textContent = totalEstimado().texto;
   const notaEl = document.getElementById("resumenNotaExterior");
   if (notaEl) notaEl.style.display = exterior ? "flex" : "none";
 }
@@ -1062,31 +1255,37 @@ async function submitReserva() {
     alert("Algún campo contiene caracteres o código no permitidos. Revisa tus datos.");
     return;
   }
+  const edad = edadElegida(), menor = edad === "menor", reglas = reglasPlan();
+  if (!edad) {
+    const f = document.getElementById("edadField");
+    f.classList.add("is-invalid");
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    alert("Indica si la sesión es para un adulto o para un niño/a o menor de edad.");
+    return;
+  }
   // Nombre y apellido: una sola palabra cada uno, solo letras
   const el = id => document.getElementById(id);
   const nom = JansForm.checkSingleWord(el("rNombre"), "nombre", { otherHint: "El apellido va en su propia casilla." });
   const ape = JansForm.checkSingleWord(el("rApellido"), "apellido", { otherHint: "Escribe solo el primer apellido (compuestos como «De León» sí se aceptan)." });
-  const tNom = JansForm.checkSingleWord(el("rTutorNombre"), "nombre", { optional: true });
-  const tApe = JansForm.checkSingleWord(el("rTutorApellido"), "apellido", { optional: true });
+  // El tutor solo se pide (y siempre es obligatorio) si la sesión es para un menor
+  const tNom = menor ? JansForm.checkSingleWord(el("rTutorNombre"), "nombre") : { ok: true, value: "" };
+  const tApe = menor ? JansForm.checkSingleWord(el("rTutorApellido"), "apellido") : { ok: true, value: "" };
   const firstBad = [ [ nom, "rNombre" ], [ ape, "rApellido" ], [ tNom, "rTutorNombre" ], [ tApe, "rTutorApellido" ] ].find(x => !x[0].ok);
   if (firstBad) {
     el(firstBad[1]).focus();
     el(firstBad[1]).scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
-  if (!!tNom.value !== !!tApe.value) {
-    const miss = tNom.value ? "rTutorApellido" : "rTutorNombre";
-    el(miss)._jansShow && el(miss)._jansShow("Completa el nombre y el apellido del tutor, o deja ambos vacíos.", true);
-    el(miss).focus();
-    return;
-  }
   const nombre = nom.value + " " + ape.value;
   const tutor = tNom.value ? tNom.value + " " + tApe.value : "";
   const tel = JansForm.clean(val("rTel"), 25);
   const email = JansForm.clean(val("rEmail"), 160).toLowerCase();
-  const fechaEspecial = document.getElementById("rFechaEspecial")?.value || "";
-  if (!nombre || !tel || !email || !fechaEspecial) {
-    alert("Por favor completa el teléfono, correo y fecha especial — son obligatorios.");
+  const fechaEspecial = reglas.cumple ? val("rFechaEspecial") : "";
+  const falta = [ [ !tel, "rTel", "Escribe tu teléfono." ], [ !email, "rEmail", "Escribe tu correo." ], [ reglas.cumple && !fechaEspecial, "rFechaEspecial", "Indica la fecha de cumpleaños: este plan la necesita." ] ].find(x => x[0]);
+  if (falta) {
+    alert(falta[2]);
+    el(falta[1]).focus();
+    el(falta[1]).scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
   if (!JansForm.isPhone(tel)) {
@@ -1132,17 +1331,19 @@ async function submitReserva() {
     btn.textContent = "Enviando...";
   }
   // Última comprobación: la página pudo llevar rato abierta
-  await actualizarDisponibilidad();
+  const verificado = await actualizarDisponibilidad();
   if (!selectedHour) {
     alert("Ese horario se acaba de ocupar. Elige otra hora, por favor.");
-    if (btn) btn.disabled = false;
     updateSubmitBtn();
     return;
   }
   const [y, m, d] = selectedDate.split("-");
   const hora = document.getElementById("rHora").value;
   const plan = JansForm.clean(val("rPlan"), 150);
-  const notas = JansForm.clean(val("rNotas"), 1000);
+  const notasCliente = JansForm.clean(val("rNotas"), 800);
+  const maq = maquillajeElegido();
+  // Estos datos van en las notas para que los veas en el panel, en la reserva y en su PDF
+  const notas = [ "Sesión para: " + (menor ? "niño/a o menor de edad" : "adulto"), reglas.maq !== "no" ? "Maquillaje: " + (maq ? maq.texto : "No") : "", notasCliente ].filter(Boolean).join(" · ").slice(0, 1000);
   const metodoAbono = document.getElementById("rMetodoAbono")?.value || "";
   const exterior = document.getElementById("rExterior").checked;
   const lugar = exterior ? JansForm.clean(val("rLugar"), 200) : "";
@@ -1185,15 +1386,33 @@ async function submitReserva() {
   sbPayload.costo_personas = costoPersonas;
   sbPayload.fecha_especial = fechaEspecial;
   sbPayload.metodo_abono = metodoAbono;
+  // El maquillaje con precio entra como servicio adicional, así ya suma en la reserva
+  if (maq && maq.servicio) sbPayload.extras = reserva.extras = [ { nombre: maq.servicio.nombre, precio: maq.servicio.precio } ];
   let savedOk = false;
-  if (sbClient) {
+  // Sin comprobar la disponibilidad no se registra nada: el mensaje sale como consulta
+  if (sbClient && verificado) {
     try {
-      const {error: error} = await sbClient.from("reservas").insert([ sbPayload ]);
+      let {error: error} = await sbClient.from("reservas").insert([ sbPayload ]);
+      if (error && sbPayload.extras && !/Horario no disponible/i.test(error.message || "") && !JansForm.serverMessage(error)) {
+        // Si la base de datos no acepta extras del público, la reserva entra igual: el maquillaje ya va en las notas
+        delete sbPayload.extras;
+        ({error: error} = await sbClient.from("reservas").insert([ sbPayload ]));
+      }
       if (!error) {
         savedOk = true;
         JansForm.sent("reservas");
       } else {
         console.error("Supabase insert error:", error);
+        // La base de datos tiene la última palabra (8-proteger-horarios.sql)
+        if (/Horario no disponible/i.test(error.message || "")) {
+          selectedHour = null;
+          document.getElementById("rHora").value = "";
+          await actualizarDisponibilidad();
+          updateSelectedInfo();
+          updateSubmitBtn();
+          alert("Ese horario ya no está disponible. Elige otra hora, por favor.");
+          return;
+        }
         const m = JansForm.serverMessage(error);
         if (m) {
           alert(m);
@@ -1206,7 +1425,7 @@ async function submitReserva() {
       console.error("Supabase unreachable:", e);
     }
   }
-  try {
+  if (savedOk) try {
     const all = JSON.parse(localStorage.getItem("jans_reservas") || "[]");
     all.push(reserva);
     localStorage.setItem("jans_reservas", JSON.stringify(all));
@@ -1220,8 +1439,39 @@ async function submitReserva() {
     if (!ey || !em || !ed) return fechaEspecial;
     return parseInt(ed) + " de " + MONTHS[parseInt(em) - 1] + " " + ey;
   })();
-  const msg = encodeURIComponent("¡Hola Jans Photograph! 📸\n" + "Quiero solicitar una reserva:\n\n" + "👤 Nombre: " + nombre + "\n" + (tutor ? "👨‍👩‍👧 Padre/Madre o tutor: " + tutor + "\n" : "") + "📱 Teléfono: " + tel + "\n" + "📅 Fecha: " + fechaLabel + "\n" + "🕐 Hora: " + hora + "\n" + (plan ? "📋 Plan: " + plan + "\n" : "") + (exterior ? "📍 Lugar: Sesión exterior" + (lugar ? " — " + lugar : "") + "\n" + (window._planUbicacion === "estudio" ? "➕ Tarifa de exterior: " + ((window._tarifaExterior || 0) > 0 ? money(window._tarifaExterior) : "sin costo") + "\n" : "") + "🚗 Transporte: por confirmar según la distancia (lo recibiré en el PDF con el total final)\n" : "📍 Lugar: En estudio\n") + (personasAdicionales > 0 ? "👥 Personas adicionales: " + personasAdicionales + " (+$" + costoPersonas.toFixed(2) + ")\n" : "") + (fechaEspecialLabel ? "🎂 Fecha especial (cumpleaños): " + fechaEspecialLabel + "\n" : "") + (metodoAbono ? "💳 Método de abono: " + metodoAbono + "\n" : "") + (email ? "✉️ Email: " + email + "\n" : "") + (notas ? "📝 Notas: " + notas + "\n" : "") + "\n¡Gracias!");
-  window.open("https://wa.me/" + WA_NUMBER + "?text=" + msg, "_blank");
+  const est = totalEstimado();
+  const msg = encodeURIComponent([
+    "¡Hola Jans Photograph! 📸",
+    savedOk ? "Quiero solicitar una reserva:" : "Quiero consultar si este horario está disponible (la página no pudo comprobarlo ni registrar mi solicitud):",
+    "",
+    "📋 Plan: " + (plan || "Aún no lo sé, quiero asesoría"),
+    "📅 Fecha: " + fechaLabel,
+    "🕐 Hora: " + hora,
+    exterior ? "📍 Lugar: Sesión exterior" + (lugar ? " — " + lugar : "") : "📍 Lugar: En estudio",
+    "",
+    "👥 Sesión para: " + (menor ? "Niño/a o menor de edad" : "Adulto"),
+    "👤 Nombre: " + nombre,
+    tutor && "👨‍👩‍👧 Padre/Madre o tutor: " + tutor,
+    fechaEspecialLabel && "🎂 Cumpleaños: " + fechaEspecialLabel,
+    "📱 Teléfono: " + tel,
+    "✉️ Correo: " + email,
+    "",
+    personasAdicionales > 0 && "➕ Personas adicionales: " + personasAdicionales + " (+" + money(costoPersonas) + ")",
+    reglas.maq !== "no" && "💄 Maquillaje: " + (maq ? maq.texto : "No"),
+    exterior && window._planUbicacion === "estudio" && "➕ Tarifa de exterior: " + ((window._tarifaExterior || 0) > 0 ? money(window._tarifaExterior) : "sin costo"),
+    exterior && "🚗 Transporte: por confirmar según la distancia (lo recibiré en el PDF con el total final)",
+    "💳 Método de abono: " + (metodoAbono || "Sin especificar"),
+    (est.total > 0 || est.pendiente.length > 0) && "💰 Total estimado: " + est.texto,
+    notasCliente && "📝 Notas: " + notasCliente,
+    "",
+    "¡Gracias!"
+  ].filter(x => typeof x === "string").join("\n").replace(/\n{3,}/g, "\n\n"));
+  const waUrl = "https://wa.me/" + WA_NUMBER + "?text=" + msg;
+  if (!window.open(waUrl, "_blank")) {
+    // El navegador bloqueó la ventana nueva: se abre en esta
+    window.location.href = waUrl;
+    return;
+  }
   setTimeout(function() {
     if (document.referrer) {
       window.location.href = document.referrer;

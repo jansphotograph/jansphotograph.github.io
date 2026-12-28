@@ -565,6 +565,18 @@ document.addEventListener("DOMContentLoaded", () => {
       <label>¿Qué incluye? <span style="color:var(--gray);font-weight:400">(una línea por ítem)</span></label>
       <textarea id="ppIncluye" placeholder="30 fotos editadas&#10;Entrega digital en 7 días&#10;1 hora de sesión" style="min-height:120px"></textarea>
     </div>
+    <div class="field">
+      <label>¿Qué pedirá el formulario de reserva?</label>
+      <div class="form-row" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+        <div class="field"><label for="ppReqEdad">Sesión para</label>
+          <select id="ppReqEdad"><option value="">Automático</option><option value="ambos">El cliente elige</option><option value="adulto">Solo adultos</option><option value="menor">Niños o menores (pide tutor)</option></select></div>
+        <div class="field"><label for="ppReqCumple">Fecha de cumpleaños</label>
+          <select id="ppReqCumple"><option value="">Automático</option><option value="si">Pedirla (obligatoria)</option><option value="no">No pedirla</option></select></div>
+        <div class="field"><label for="ppReqMaq">Maquillaje</label>
+          <select id="ppReqMaq"><option value="">Automático</option><option value="incluido">Incluido en el plan</option><option value="opcional">Ofrecer como adicional</option><option value="no">No ofrecer</option></select></div>
+      </div>
+      <div style="font-size:0.75rem;color:var(--gray);line-height:1.55"><strong>Automático:</strong> XV Años e Infantiles piden tutor y cumpleaños; Boda, Pre Boda y Gastronomía son solo para adultos; en el resto el cliente elige y no se pide cumpleaños. El maquillaje sale como incluido si lo escribes en «¿Qué incluye?»; si no, se ofrecen tus servicios de maquillaje (menos en Gastronomía).</div>
+    </div>
     <div class="btn-row">
       <button class="btn btn-pink" onclick="savePubPlanModal()">Guardar plan</button>
       <button class="btn btn-outline" onclick="closeModal('pubPlanModal')">Cancelar</button>
@@ -1239,6 +1251,7 @@ function editPubPlan(idx) {
   document.getElementById("ppCategoria").value = p.categoria || "";
   document.getElementById("ppIncluye").value = (p.incluye || []).join("\n");
   setPlanUbicacion(p.ubicacion);
+  mostrarReglasPlan(p.id);
   openModal("pubPlanModal");
 }
 
@@ -1261,6 +1274,42 @@ async function togglePopular(idx) {
   showToast(p.popular ? "⭐ Marcado como Más Popular" : 'Ya no es "Más Popular"');
 }
 
+// Excepciones del formulario de reserva por plan (config_sitio "pub:reserva_planes")
+let reglasPlanes = {};
+
+let reglasPlanesOk = false;
+
+const REQ_CAMPOS = { ppReqEdad: "edad", ppReqCumple: "cumple", ppReqMaq: "maq" };
+
+async function cargarReglasPlanes() {
+  if (!sbClient) return false;
+  try {
+    const {data: data, error: error} = await sbClient.from("config_sitio").select("valor").eq("clave", "pub:reserva_planes").maybeSingle();
+    if (error) return false;
+    reglasPlanes = data && JSON.parse(data.valor) || {};
+    return reglasPlanesOk = true;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function mostrarReglasPlan(id) {
+  const pintar = () => Object.entries(REQ_CAMPOS).forEach(([campo, k]) => { document.getElementById(campo).value = (reglasPlanes[id] || {})[k] || ""; });
+  pintar();
+  if (!reglasPlanesOk && await cargarReglasPlanes()) pintar();
+}
+
+async function guardarReglasPlan(id) {
+  const nueva = {};
+  Object.entries(REQ_CAMPOS).forEach(([campo, k]) => { const v = document.getElementById(campo).value; if (v) nueva[k] = v; });
+  const estable = o => JSON.stringify([ o.edad || "", o.cumple || "", o.maq || "" ]);
+  if (reglasPlanesOk && estable(reglasPlanes[id] || {}) === estable(nueva)) return true;
+  // Se relee antes de escribir para no borrar las reglas de otros planes
+  if (!await cargarReglasPlanes()) return !Object.keys(nueva).length;
+  if (Object.keys(nueva).length) reglasPlanes[id] = nueva; else delete reglasPlanes[id];
+  return publicarContenido("reserva_planes.json", reglasPlanes);
+}
+
 function setPlanUbicacion(v) {
   const val = v === "exterior" || v === "ambos" ? v : "estudio";
   document.querySelectorAll('input[name="ppUbicacion"]').forEach(r => { r.checked = r.value === val; });
@@ -1279,6 +1328,7 @@ function openNewPlanModal() {
   document.getElementById("ppCategoria").value = "";
   document.getElementById("ppIncluye").value = "";
   setPlanUbicacion("estudio");
+  mostrarReglasPlan("");
   openModal("pubPlanModal");
 }
 
@@ -3044,9 +3094,11 @@ async function savePubPlanModal() {
     publicPlans.push(plan);
   }
   localStorage.setItem(PP_KEY, JSON.stringify(publicPlans));
+  const reglasOk = await guardarReglasPlan(id);
   closeModal("pubPlanModal");
   renderPublicPlans();
-  showToast(editingPlanIdx !== null ? "✓ Plan actualizado" : "✓ Plan creado");
+  if (!reglasOk) showToast("El plan se guardó, pero no lo que pide el formulario de reserva. Edítalo e inténtalo de nuevo.", "error");
+  else showToast(editingPlanIdx !== null ? "✓ Plan actualizado" : "✓ Plan creado");
 }
 
 function addFaqItem() {

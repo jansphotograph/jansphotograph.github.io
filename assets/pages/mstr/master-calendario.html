@@ -1149,6 +1149,7 @@ async function syncCalendarFromSupabase() {
       localStorage.setItem("jans_cal_sync_v2", "1");
     }
     state.calendar = cal;
+    state.calOk = true;
     localStorage.setItem("jans_calendar", JSON.stringify(cal));
     return true;
   } catch (e) {
@@ -1206,13 +1207,40 @@ function bloqueosHuerfanos() {
   return out;
 }
 
+/** Cotizaciones confirmadas y futuras que no tienen su bloqueo en el calendario. */
+function confirmadasSinBloqueo() {
+  if (!state.quotesOk || !state.calOk) return [];
+  const conBloqueo = new Set(Object.values(state.calendar).flat().map(ev => ev && ev.id));
+  const hoy = toLocalDateStr(new Date);
+  return state.quotes.filter(q => [ "confirmed", "approved", "booked" ].includes(q.status) && q.sessionDate >= hoy && !conBloqueo.has("q_" + q.id)).map(q => {
+    const titulo = "Cotizacion " + (q.numero || "") + " - " + q.clientName;
+    const hh = parseInt(q.sessionTime, 10);
+    if (isNaN(hh)) return { ds: q.sessionDate, sinHora: true, ev: { titulo: titulo + " (sin hora)" } };
+    // Mismo margen que usa la página de Cotizaciones al confirmar
+    const dur = parseFloat((/^Cobertura de Evento.*\((\d+(?:\.\d+)?) h/.exec(q.plan || "") || [])[1]) || 1;
+    return { ds: q.sessionDate, ev: { id: "q_" + q.id, titulo: titulo, color: "pink", blockType: "hours", horaInicio: Math.max(0, hh - 2), horaFin: Math.min(23, hh + Math.ceil(dur) + 1) } };
+  });
+}
+
+async function bloquearConfirmadas(btn) {
+  btn.disabled = true;
+  let fallos = 0;
+  for (const {ds, ev, sinHora} of confirmadasSinBloqueo()) if (!sinHora && !await sbUpsert("calendario", filaEvento(ds, ev))) fallos++;
+  await syncCalendarFromSupabase();
+  renderCalendar();
+  showToast(fallos ? `No se pudieron bloquear ${fallos}. Inténtalo de nuevo.` : "Horas bloqueadas ✓", fallos ? "error" : "success");
+}
+
 function renderAvisos() {
   const box = document.getElementById("calAvisos");
   if (!box) return;
   const lista = arr => arr.map(({ds, ev}) => `<li>${escHtmlCal(fechaLarga(ds))} — ${escHtmlCal(ev.titulo || "Evento")}</li>`).join("");
   const aviso = (texto, arr, botones) => `<div class="cal-aviso"><strong>${texto}</strong><ul>${lista(arr)}</ul><div class="cal-aviso-btns">${botones}</div></div>`;
-  const h = bloqueosHuerfanos(), p = leerPendientes();
-  box.innerHTML = (h.length ? aviso("Estas horas siguen bloqueadas para tus clientes, pero su cotización ya no está confirmada:", h, '<button class="btn btn-sm btn-pink" onclick="liberarHuerfanos(this)">Liberar horas</button>') : "")
+  const h = bloqueosHuerfanos(), p = leerPendientes(), c = confirmadasSinBloqueo();
+  const conHora = c.filter(x => !x.sinHora), sinHora = c.filter(x => x.sinHora);
+  box.innerHTML = (conHora.length ? aviso("Estas cotizaciones están confirmadas, pero tus clientes todavía pueden elegir esas horas:", conHora, '<button class="btn btn-sm btn-pink" onclick="bloquearConfirmadas(this)">Bloquear horas</button>') : "")
+    + (sinHora.length ? aviso("Estas cotizaciones confirmadas no tienen hora, así que no bloquean nada. Crea un evento ese día si quieres reservarlo:", sinHora, "") : "")
+    + (h.length ? aviso("Estas horas siguen bloqueadas para tus clientes, pero su cotización ya no está confirmada:", h, '<button class="btn btn-sm btn-pink" onclick="liberarHuerfanos(this)">Liberar horas</button>') : "")
     + (p.length ? aviso("Estos eventos solo están en este navegador; tus clientes ven esos días disponibles:", p, '<button class="btn btn-sm btn-pink" onclick="subirPendientes(this)">Guardar y bloquear</button><button class="btn btn-sm btn-outline" onclick="descartarPendientes()">Descartar</button>') : "");
 }
 
