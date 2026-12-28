@@ -273,7 +273,7 @@ document.addEventListener("DOMContentLoaded", () => {
       </div>
 
       <div class="btn-row" style="margin-top:20px">
-        <button class="btn btn-pink" onclick="saveServModal()">Guardar servicio</button>
+        <button class="btn btn-pink" id="servModalSaveBtn" onclick="saveServModal()">Guardar servicio</button>
         <button class="btn btn-outline" onclick="closeModal('servModal')">Cancelar</button>
       </div>
     </div>
@@ -296,7 +296,7 @@ document.addEventListener("DOMContentLoaded", () => {
       <button class="btn btn-outline btn-sm" onclick="addServCategoria()">+ Añadir</button>
     </div>
     <div class="btn-row">
-      <button class="btn btn-pink" onclick="saveServCategorias()">Guardar</button>
+      <button class="btn btn-pink" id="servCatSaveBtn" onclick="saveServCategorias()">Guardar</button>
       <button class="btn btn-outline" onclick="closeModal('servCategoriasModal')">Cerrar</button>
     </div>
   </div>
@@ -566,6 +566,14 @@ document.addEventListener("DOMContentLoaded", () => {
       <textarea id="ppIncluye" placeholder="30 fotos editadas&#10;Entrega digital en 7 días&#10;1 hora de sesión" style="min-height:120px"></textarea>
     </div>
     <div class="field">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
+        <label style="margin:0">📦 Insumos que usa este plan <span style="color:var(--gray);font-weight:400">(papel, marcos…)</span></label>
+        <button type="button" class="btn btn-sm btn-outline" onclick="planTempInsumos.push({ insumoId: '', unidades: 1 });renderPlanInsumos()">+ Añadir insumo</button>
+      </div>
+      <div id="ppInsumosList" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div style="font-size:0.75rem;color:var(--gray);line-height:1.55;margin-top:8px">Se restan del inventario al marcar la reserva o cotización como «Entregado».</div>
+    </div>
+    <div class="field">
       <label>¿Qué pedirá el formulario de reserva?</label>
       <div class="form-row" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
         <div class="field"><label for="ppReqEdad">Sesión para</label>
@@ -672,7 +680,7 @@ document.addEventListener("DOMContentLoaded", () => {
       style="border:2px dashed rgba(233,30,140,0.35);border-radius:10px;padding:20px;text-align:center;cursor:pointer;transition:all 0.2s;background:var(--dark);margin-bottom:16px">
       <input type="file" id="galleryAddInput" accept="image/*" style="display:none" onchange="handleGalleryUpload(this.files[0])" />
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="rgba(233,30,140,0.5)" stroke-width="1.5" style="margin:0 auto 6px"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      <div style="font-size:0.82rem;color:var(--gray-l)" id="galleryAddLabel">Haz clic para añadir una foto nueva a la galería</div>
+      <div style="font-size:0.82rem;color:var(--gray-l)" id="galleryAddLabel">Haz clic o arrastra una foto para añadirla a la galería</div>
     </div>
 
     <p style="font-size:.78rem;color:var(--gray);margin:0 0 8px">Toca <strong style="color:var(--white)">🔗</strong> en una foto para usarla como vista previa al compartir el enlace de esta categoría.</p>
@@ -687,8 +695,8 @@ document.addEventListener("DOMContentLoaded", () => {
       <button class="modal-close" onclick="closeModal('newCategoryModal')">×</button>
     </div>
     <p style="font-size:0.85rem;color:var(--gray-l);line-height:1.7;margin-bottom:18px">
-      Esto crea automáticamente la página pública de la categoría (con su nav, galería y FAQs),
-      la carpeta de imágenes en el repo, y la añade al menú de navegación de todas las páginas existentes.
+      Crea la página pública de la categoría, con su galería, planes y preguntas frecuentes.
+      Aparecerá en Servicios en cuanto le añadas su primer plan.
     </p>
 
     <div class="field">
@@ -697,10 +705,9 @@ document.addEventListener("DOMContentLoaded", () => {
     </div>
     <div class="field">
       <label>Identificador (slug) <span style="color:var(--gray);font-weight:400">— se genera automático</span></label>
-      <input type="text" id="newCatSlug" placeholder="mascotas" />
+      <input type="text" id="newCatSlug" placeholder="mascotas" oninput="mostrarRutaCat(this.value)" />
       <div style="font-size:0.75rem;color:var(--gray);margin-top:6px">
-        Se creará: <code id="newCatPagePreview">assets/pages/planes/[slug].html</code><br/>
-        Carpeta de imágenes: <code id="newCatFolderPreview">assets/images/planes/[slug]/</code>
+        Dirección de la página: <code id="newCatPagePreview" style="overflow-wrap:anywhere"></code>
       </div>
     </div>
     <div class="field">
@@ -848,17 +855,16 @@ document.addEventListener("DOMContentLoaded", () => {
           </div>
         </div>
 
+        <div id="servAdicAviso" style="display:none;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);border-radius:10px;padding:14px 16px;margin-bottom:16px;font-size:0.85rem;line-height:1.55">
+          <div id="servAdicAvisoTxt" style="margin-bottom:10px"></div>
+          <button class="btn btn-pink btn-sm" onclick="publicarServiciosLocales(this)">Publicar en Supabase</button>
+        </div>
         <div id="servAdicList" style="display:flex;flex-direction:column;gap:18px"></div>
         <div id="servAdicEmpty" style="display:none;text-align:center;padding:48px 20px;color:var(--gray)">
           <p style="font-size:0.9rem">No hay servicios. Haz clic en "Nuevo servicio" para empezar.</p>
         </div>
 
-        <div class="btn-row" style="margin-top:20px">
-          <button class="btn btn-pink" onclick="saveServAdicionales()">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>
-            Guardar y publicar
-          </button>
-        </div>
+        <p style="font-size:0.78rem;color:var(--gray);margin-top:16px">Los cambios se guardan y se publican al momento.</p>
       </div>
 
       
@@ -1006,7 +1012,7 @@ try {
 
 const PP_KEY = "jans_planes";
 
-let editingPlanIdx = null;
+let editingPlanId = null;
 
 let publicPlans = [];
 
@@ -1235,7 +1241,7 @@ async function deletePubPlan(idx) {
       return;
     }
   }
-  publicPlans = publicPlans.filter(p => p !== plan);
+  publicPlans = publicPlans.filter(p => p.id !== plan.id);
   localStorage.setItem(PP_KEY, JSON.stringify(publicPlans));
   renderPublicPlans();
   showToast("Plan eliminado ✓");
@@ -1244,14 +1250,15 @@ async function deletePubPlan(idx) {
 function editPubPlan(idx) {
   const p = publicPlans[idx];
   if (!p) return;
-  editingPlanIdx = idx;
+  editingPlanId = p.id;
   document.getElementById("pubPlanModalTitle").textContent = "Editar Plan";
   document.getElementById("ppNombre").value = p.nombre || "";
-  document.getElementById("ppPrecio").value = p.precio || "";
+  document.getElementById("ppPrecio").value = p.precio ?? "";
   document.getElementById("ppCategoria").value = p.categoria || "";
   document.getElementById("ppIncluye").value = (p.incluye || []).join("\n");
   setPlanUbicacion(p.ubicacion);
   mostrarReglasPlan(p.id);
+  mostrarPlanInsumos(p.id);
   openModal("pubPlanModal");
 }
 
@@ -1267,11 +1274,78 @@ async function togglePopular(idx) {
     }).eq("id", p.id);
     if (error) {
       console.error("togglePopular Supabase error:", error.message || JSON.stringify(error));
+      const actual = publicPlans.find(x => x.id === p.id);
+      if (actual) actual.popular = !p.popular;
+      localStorage.setItem(PP_KEY, JSON.stringify(publicPlans));
+      renderPublicPlans();
       showToast("No se pudo guardar en Supabase", "error");
       return;
     }
   }
   showToast(p.popular ? "⭐ Marcado como Más Popular" : 'Ya no es "Más Popular"');
+}
+
+// Insumos que consume cada plan (config_sitio "plan_insumos": { idPlan: [{ insumoId, unidades }] })
+let planInsumos = {};
+
+let planTempInsumos = [];
+
+async function cargarPlanInsumos() {
+  if (!sbClient) return false;
+  try {
+    const {data: data, error: error} = await sbClient.from("config_sitio").select("valor").eq("clave", "plan_insumos").maybeSingle();
+    if (error) return false;
+    planInsumos = data && JSON.parse(data.valor) || {};
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function renderPlanInsumos() {
+  const el = document.getElementById("ppInsumosList");
+  loadInvData();
+  if (!planTempInsumos.length) {
+    el.innerHTML = '<div style="font-size:0.82rem;color:var(--gray)">Este plan no descuenta insumos.</div>';
+    return;
+  }
+  el.innerHTML = planTempInsumos.map((v, i) => {
+    const falta = v.insumoId && !invItems.some(x => x.id === v.insumoId);
+    return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <select aria-label="Insumo" onchange="planTempInsumos[${i}].insumoId=this.value" style="flex:1;min-width:170px">
+        <option value="">— Selecciona un insumo —</option>${falta ? `<option value="${escapeHtmlCat(v.insumoId)}" selected>⚠ Insumo eliminado</option>` : ""}
+        ${invItems.map(x => `<option value="${escapeHtmlCat(x.id)}"${x.id === v.insumoId ? " selected" : ""}>${escapeHtmlCat(x.titulo)} (hay ${x.stockUnidades || 0})</option>`).join("")}
+      </select>
+      <input type="number" aria-label="Cantidad" min="1" step="1" value="${v.unidades || 1}" oninput="planTempInsumos[${i}].unidades=parseInt(this.value,10)||0" style="width:76px;flex:none" />
+      <button type="button" class="btn btn-sm btn-red" aria-label="Quitar insumo" onclick="planTempInsumos.splice(${i},1);renderPlanInsumos()">✕</button>
+    </div>`;
+  }).join("") + (invItems.length ? "" : '<div style="font-size:0.78rem;color:#fcd34d">Aún no tienes insumos: créalos primero en la pestaña Inventario.</div>');
+}
+
+let planInsumosListo = Promise.resolve(false);
+
+function mostrarPlanInsumos(id) {
+  const copiar = () => {
+    planTempInsumos = (planInsumos[id] || []).map(x => ({ ...x }));
+    renderPlanInsumos();
+  };
+  copiar();
+  const antes = JSON.stringify(planTempInsumos);
+  planInsumosListo = Promise.all([ cargarPlanInsumos(), loadInvFromSupabase() ]).then(([ok]) => {
+    // Si ya se empezó a editar mientras cargaba, no se pisa
+    if (ok && JSON.stringify(planTempInsumos) === antes) copiar(); else renderPlanInsumos();
+    return ok;
+  });
+}
+
+async function guardarPlanInsumos(id) {
+  const lista = planTempInsumos.filter(x => x.insumoId && x.unidades > 0).map(x => ({ insumoId: x.insumoId, unidades: x.unidades }));
+  if (!await planInsumosListo && !lista.length) return true;
+  // Se relee antes de escribir para no borrar los insumos de otros planes
+  if (!await cargarPlanInsumos()) return false;
+  if (JSON.stringify(planInsumos[id] || []) === JSON.stringify(lista)) return true;
+  if (lista.length) planInsumos[id] = lista; else delete planInsumos[id];
+  return sbSetConfig("plan_insumos", planInsumos);
 }
 
 // Excepciones del formulario de reserva por plan (config_sitio "pub:reserva_planes")
@@ -1321,14 +1395,17 @@ function getPlanUbicacion() {
 }
 
 function openNewPlanModal() {
-  editingPlanIdx = null;
+  editingPlanId = null;
   document.getElementById("pubPlanModalTitle").textContent = "Nuevo Plan";
   document.getElementById("ppNombre").value = "";
   document.getElementById("ppPrecio").value = "";
-  document.getElementById("ppCategoria").value = "";
+  const selCat = document.getElementById("ppCategoria");
+  selCat.value = ultimaCategoria || document.getElementById("filterPlanCat")?.value || "";
+  if (selCat.selectedIndex < 0) selCat.selectedIndex = 0;
   document.getElementById("ppIncluye").value = "";
   setPlanUbicacion("estudio");
   mostrarReglasPlan("");
+  mostrarPlanInsumos("");
   openModal("pubPlanModal");
 }
 
@@ -1352,41 +1429,42 @@ function openNewCategoryModal() {
 
 let newCatFileData = null;
 
+// Lee una foto y la devuelve como JPEG de máximo 2000 px, para que las fotos grandes de cámara suban rápido
+function leerFoto(file, listo, fallo) {
+  const error = msg => { showToast(msg, "error"); if (fallo) fallo(); };
+  if (file.size > 30 * 1024 * 1024) return error("La imagen supera 30MB");
+  const url = URL.createObjectURL(file);
+  const img = new Image;
+  img.onerror = () => { URL.revokeObjectURL(url); error("No se pudo leer esa foto. Usa una imagen JPG o PNG."); };
+  img.onload = () => {
+    const escala = Math.min(1, 2000 / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * escala);
+    canvas.height = Math.round(img.height * escala);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    listo(canvas.toDataURL("image/jpeg", .9));
+  };
+  img.src = url;
+}
+
 function handleNewCatPhoto(file) {
   if (!file) return;
-  if (file.size > 5 * 1024 * 1024) {
-    showToast("La imagen supera 5MB", "error");
-    return;
-  }
-  const reader = new FileReader;
-  reader.onload = function(e) {
-    const img = new Image;
-    img.onload = function() {
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width;
-      canvas.height = img.height;
-      canvas.getContext("2d").drawImage(img, 0, 0);
-      const jpegDataUrl = canvas.toDataURL("image/jpeg", .9);
-      newCatFileData = {
-        base64: jpegDataUrl.split(",")[1],
-        extension: "jpeg",
-        mimeType: "image/jpeg",
-        fileName: file.name
-      };
-      document.getElementById("newCatImgPreviewEl").src = jpegDataUrl;
-      document.getElementById("newCatImgPreview").style.display = "flex";
-      document.getElementById("newCatDropLabel").textContent = "✓ " + file.name + " (" + (file.size / 1024).toFixed(0) + "KB)";
-      document.getElementById("newCatDropZone").style.borderColor = "rgba(34,197,94,0.5)";
-    };
-    img.src = e.target.result;
-  };
-  reader.readAsDataURL(file);
+  leerFoto(file, dataUrl => {
+    newCatFileData = { base64: dataUrl.split(",")[1] };
+    document.getElementById("newCatImgPreviewEl").src = dataUrl;
+    document.getElementById("newCatImgPreview").style.display = "flex";
+    document.getElementById("newCatDropLabel").textContent = "✓ " + file.name;
+    document.getElementById("newCatDropZone").style.borderColor = "rgba(34,197,94,0.5)";
+  });
 }
 
 
+let ultimaCategoria = "";   // recién creada: queda elegida al abrir "Nuevo Plan"
+
 async function createNewCategory() {
   const name = document.getElementById("newCatName").value.trim();
-  const slug = document.getElementById("newCatSlug").value.trim();
+  const slug = document.getElementById("newCatSlug").value.trim().toLowerCase();
   const icon = document.getElementById("newCatIcon").value.trim() || "📸";
   const subtitle = document.getElementById("newCatSubtitle").value.trim();
   const btn = document.getElementById("newCatBtn");
@@ -1394,8 +1472,8 @@ async function createNewCategory() {
     setCatStatus("error", "Completa el nombre de la categoría.");
     return;
   }
-  if (slug === "todos" || ALL_PLAN_SLUGS.includes(slug)) {
-    setCatStatus("error", "Ya existe una categoría con ese identificador.");
+  if (slug === "todos") {
+    setCatStatus("error", "Ese identificador está reservado. Usa otro.");
     return;
   }
   if (!/^[a-z0-9-]+$/.test(slug)) {
@@ -1409,38 +1487,37 @@ async function createNewCategory() {
   btn.disabled = true;
   btn.textContent = "Creando...";
   setCatStatus("info", "Iniciando creación de la categoría...");
-  await syncCategoriasFromSupabase();
   try {
+    // Se comprueba contra Supabase antes de subir nada, para no pisar una categoría existente
+    if (!await syncCategoriasFromSupabase()) throw new Error("no hay conexión con Supabase.");
+    if (categoriasList.some(c => c.slug === slug)) throw new Error("ya existe una categoría con ese identificador.");
     setCatStatus("info", "Subiendo foto de portada...");
     const portadaUrl = await JansCMS.uploadBase64(`planes/${slug}/portada.jpeg`, newCatFileData.base64, "image/jpeg");
     if (!portadaUrl) throw new Error("No se pudo subir la foto de portada.");
-    if (sbClient) {
-      const {error: error} = await sbClient.from("categorias").upsert([ {
-        slug: slug,
-        nombre: name,
-        icono: icon,
-        subtitulo: subtitle,
-        imagen: portadaUrl,
-        oculta: false,
-        orden: categoriasList.reduce((m, c) => Math.max(m, Number(c.orden) || 0), -1) + 1
-      } ], {
-        onConflict: "slug"
-      });
-      if (error) throw new Error("no se pudo guardar en Supabase (" + (error.message || "error desconocido") + ")");
-    }
+    const {error: error} = await sbClient.from("categorias").insert([ {
+      slug: slug,
+      nombre: name,
+      icono: icon,
+      subtitulo: subtitle,
+      imagen: portadaUrl,
+      oculta: false,
+      orden: categoriasList.reduce((m, c) => Math.max(m, Number(c.orden) || 0), -1) + 1
+    } ]);
+    if (error) throw new Error("no se pudo guardar en Supabase (" + (error.message || "error desconocido") + ")");
+    ultimaCategoria = slug;
     await syncCategoriasFromSupabase();
     await publicarContenido("version.json", {
       v: Date.now(),
       ts: (new Date).toISOString(),
       note: `Nueva categoría: ${name}`
     });
-    setCatStatus("success", `✓ Categoría "${name}" creada correctamente.`);
+    setCatStatus("success", `✓ Categoría "${name}" creada. Añádele un plan para que aparezca en Servicios.`);
     showToast(`Categoría "${name}" creada ✓`);
     btn.textContent = "✓ Creada";
     setTimeout(() => {
       closeModal("newCategoryModal");
       renderPublicPlans();
-    }, 1200);
+    }, 2500);
   } catch (e) {
     setCatStatus("error", "Error: " + (e.message || "no se pudo completar la creación."));
     btn.disabled = false;
@@ -1492,7 +1569,7 @@ function renderManageCategoriesList() {
     list.innerHTML = '<div class="empty-state">No hay categorías en Supabase todavía. Crea una con "+ Nueva Categoría", o corre el SQL de siembra si ya tenías categorías desde antes.</div>';
     return;
   }
-  list.innerHTML = categoriasList.map(c => `\n    <div style="display:flex;align-items:center;gap:12px;background:var(--dark);border:1px solid var(--border);border-radius:10px;padding:12px 14px;${c.oculta ? "opacity:0.55" : ""}">\n      <div style="width:44px;height:44px;border-radius:8px;overflow:hidden;flex-shrink:0;background:#111;display:flex;align-items:center;justify-content:center;font-size:1.3rem">\n        ${c.imagen ? `<img src="${siteImg(c.imagen)}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none';this.parentElement.textContent='${c.icono || "📸"}'" />` : c.icono || "📸"}\n      </div>\n      <div style="flex:1;min-width:0">\n        <div style="font-weight:700;font-size:.9rem;display:flex;align-items:center;gap:6px">\n          ${escapeHtmlCat(c.nombre)}\n          ${c.oculta ? '<span style="font-size:.68rem;font-weight:600;color:var(--gray);background:rgba(255,255,255,.06);padding:1px 7px;border-radius:50px">Oculta</span>' : ""}\n        </div>\n        <div style="font-size:.76rem;color:var(--gray-l);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtmlCat(c.subtitulo || "")}</div>\n      </div>\n      <div style="display:flex;gap:6px;flex-shrink:0">\n        <button class="btn btn-sm btn-outline" onclick="openEditCategoryModal('${c.slug}')" title="Editar">✏</button>\n        <button class="btn btn-sm btn-outline" onclick="openGalleryManageModal('${c.slug}')" title="Galería de fotos">🖼</button>\n        <button class="btn btn-sm btn-outline" onclick="toggleCategoryHidden('${c.slug}')" title="${c.oculta ? "Mostrar" : "Ocultar"}">${c.oculta ? "👁" : "🙈"}</button>\n        <button class="btn btn-sm btn-red" onclick="deleteCategory('${c.slug}')" title="Eliminar">✕</button>\n      </div>\n    </div>`).join("");
+  list.innerHTML = categoriasList.map(c => `\n    <div style="display:flex;align-items:center;gap:12px;background:var(--dark);border:1px solid var(--border);border-radius:10px;padding:12px 14px;${c.oculta ? "opacity:0.55" : ""}">\n      <div style="width:44px;height:44px;border-radius:8px;overflow:hidden;flex-shrink:0;background:#111;display:flex;align-items:center;justify-content:center;font-size:1.3rem">\n        ${c.imagen ? `<img src="${siteImg(c.imagen)}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none';this.parentElement.textContent='${c.icono || "📸"}'" />` : c.icono || "📸"}\n      </div>\n      <div style="flex:1;min-width:0">\n        <div style="font-weight:700;font-size:.9rem;display:flex;align-items:center;gap:6px">\n          ${escapeHtmlCat(c.nombre)}\n          ${c.oculta ? '<span style="font-size:.68rem;font-weight:600;color:var(--gray);background:rgba(255,255,255,.06);padding:1px 7px;border-radius:50px">Oculta</span>' : publicPlans.some(p => p.categoria === c.slug || p.categoria === "todos") ? "" : '<span style="font-size:.68rem;font-weight:600;color:#fcd34d;background:rgba(252,211,77,.1);padding:1px 7px;border-radius:50px">Sin planes: no sale en Servicios</span>'}\n        </div>\n        <div style="font-size:.76rem;color:var(--gray-l);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtmlCat(c.subtitulo || "")}</div>\n      </div>\n      <div style="display:flex;gap:6px;flex-shrink:0">\n        <button class="btn btn-sm btn-outline" onclick="openEditCategoryModal('${c.slug}')" title="Editar">✏</button>\n        <button class="btn btn-sm btn-outline" onclick="openGalleryManageModal('${c.slug}')" title="Galería de fotos">🖼</button>\n        <button class="btn btn-sm btn-outline" onclick="toggleCategoryHidden('${c.slug}')" title="${c.oculta ? "Mostrar" : "Ocultar"}">${c.oculta ? "👁" : "🙈"}</button>\n        <button class="btn btn-sm btn-red" onclick="deleteCategory('${c.slug}')" title="Eliminar">✕</button>\n      </div>\n    </div>`).join("");
 }
 
 function escapeHtmlCat(str) {
@@ -1526,29 +1603,12 @@ function openEditCategoryModal(slug) {
 
 function handleEditCatPhoto(file) {
   if (!file) return;
-  if (file.size > 5 * 1024 * 1024) {
-    showToast("La imagen supera 5MB", "error");
-    return;
-  }
-  const reader = new FileReader;
-  reader.onload = function(e) {
-    const img = new Image;
-    img.onload = function() {
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width;
-      canvas.height = img.height;
-      canvas.getContext("2d").drawImage(img, 0, 0);
-      const jpegDataUrl = canvas.toDataURL("image/jpeg", .9);
-      editCatFileData = {
-        base64: jpegDataUrl.split(",")[1]
-      };
-      document.getElementById("editCatImgPreviewEl").src = jpegDataUrl;
-      document.getElementById("editCatDropLabel").textContent = "✓ " + file.name + " — se sube al guardar";
-      document.getElementById("editCatDropZone").style.borderColor = "rgba(34,197,94,0.5)";
-    };
-    img.src = e.target.result;
-  };
-  reader.readAsDataURL(file);
+  leerFoto(file, dataUrl => {
+    editCatFileData = { base64: dataUrl.split(",")[1] };
+    document.getElementById("editCatImgPreviewEl").src = dataUrl;
+    document.getElementById("editCatDropLabel").textContent = "✓ " + file.name + " — se sube al guardar";
+    document.getElementById("editCatDropZone").style.borderColor = "rgba(34,197,94,0.5)";
+  });
 }
 
 function setEditCatStatus(type, msg) {
@@ -1649,13 +1709,15 @@ async function deleteCategory(slug) {
   if (!confirm(warning)) return;
   try {
     if (sbClient) {
-      await sbClient.from("planes_publicos").delete().eq("categoria", slug);
-      try {
-        const {data: galImgs} = await sbClient.from("galeria_categoria").select("*").eq("categoria", slug);
-        for (const img of galImgs || []) await JansCMS.remove(img.imagen);
-      } catch (e) {}
-      await sbClient.from("galeria_categoria").delete().eq("categoria", slug);
-      await sbClient.from("categorias").delete().eq("slug", slug);
+      const {data: galImgs} = await sbClient.from("galeria_categoria").select("*").eq("categoria", slug);
+      for (const [tabla, campo] of [ [ "planes_publicos", "categoria" ], [ "galeria_categoria", "categoria" ], [ "categorias", "slug" ] ]) {
+        const {error: error} = await sbClient.from(tabla).delete().eq(campo, slug);
+        if (error) throw new Error(error.message || "error desconocido");
+      }
+      const {data: queda} = await sbClient.from("categorias").select("slug").eq("slug", slug);
+      if (queda && queda.length) throw new Error("Supabase no permitió borrarla");
+      // Las fotos se borran al final, cuando ya no las usa nadie
+      for (const img of galImgs || []) await JansCMS.remove(img.imagen);
     }
     publicPlans = publicPlans.filter(p => p.categoria !== slug);
     localStorage.setItem(PP_KEY, JSON.stringify(publicPlans));
@@ -1674,7 +1736,8 @@ async function deleteCategory(slug) {
     showToast(`"${c.nombre}" eliminada ✓`);
   } catch (e) {
     console.error("deleteCategory:", e);
-    showToast("Error al eliminar la categoría", "error");
+    showToast("No se pudo eliminar la categoría: " + e.message, "error");
+    refreshPublicPlans().then(renderManageCategoriesList);
   }
 }
 
@@ -1804,56 +1867,43 @@ function renderGalleryManageGrid() {
 
 function handleGalleryUpload(file) {
   if (!file) return;
-  if (file.size > 5 * 1024 * 1024) {
-    showToast("La imagen supera 5MB", "error");
-    return;
-  }
   const slug = document.getElementById("galleryManageSlug").value;
   const label = document.getElementById("galleryAddLabel");
-  label.textContent = "Subiendo...";
-  const reader = new FileReader;
-  reader.onload = function(e) {
-    const img = new Image;
-    img.onload = async function() {
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width;
-      canvas.height = img.height;
-      canvas.getContext("2d").drawImage(img, 0, 0);
-      const jpegDataUrl = canvas.toDataURL("image/jpeg", .9);
-      const base64 = jpegDataUrl.split(",")[1];
-      const id = "gal_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
-      const path = await JansCMS.uploadBase64(`planes/${slug}/${id}.jpeg`, base64, "image/jpeg");
-      if (!path) {
-        showToast("No se pudo subir la foto", "error");
-        label.textContent = "Haz clic para añadir una foto nueva a la galería";
-        return;
-      }
-      const orden = galleryManageList.length;
-      const row = {
-        id: id,
-        categoria: slug,
-        imagen: path,
-        orden: orden
-      };
-      if (sbClient) {
-        const {error: error} = await sbClient.from("galeria_categoria").insert([ row ]);
-        if (error) {
-          console.error("handleGalleryUpload Supabase error:", error.message || JSON.stringify(error));
-          showToast("No se pudo guardar en Supabase", "error");
-          label.textContent = "Haz clic para añadir una foto nueva a la galería";
-          return;
-        }
-      }
-      galleryManageList.push(row);
-      localStorage.removeItem("jans_galeria_" + slug);
-      renderGalleryManageGrid();
-      document.getElementById("galleryAddInput").value = "";
-      label.textContent = "Haz clic para añadir una foto nueva a la galería";
-      showToast("✓ Foto añadida a la galería");
-    };
-    img.src = e.target.result;
+  const listo = () => {
+    label.textContent = "Haz clic o arrastra una foto para añadirla a la galería";
+    document.getElementById("galleryAddInput").value = "";
   };
-  reader.readAsDataURL(file);
+  label.textContent = "Subiendo...";
+  leerFoto(file, async dataUrl => {
+    const id = "gal_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+    const path = await JansCMS.uploadBase64(`planes/${slug}/${id}.jpeg`, dataUrl.split(",")[1], "image/jpeg");
+    if (!path) {
+      showToast("No se pudo subir la foto", "error");
+      return listo();
+    }
+    const row = {
+      id: id,
+      categoria: slug,
+      imagen: path,
+      orden: galleryManageList.reduce((m, g) => Math.max(m, Number(g.orden) || 0), -1) + 1
+    };
+    if (sbClient) {
+      const {error: error} = await sbClient.from("galeria_categoria").insert([ row ]);
+      if (error) {
+        console.error("handleGalleryUpload Supabase error:", error.message || JSON.stringify(error));
+        showToast("No se pudo guardar en Supabase: " + (error.message || "error desconocido"), "error");
+        await JansCMS.remove(path);
+        return listo();
+      }
+    }
+    localStorage.removeItem("jans_galeria_" + slug);
+    if (document.getElementById("galleryManageSlug").value === slug) {
+      galleryManageList.push(row);
+      renderGalleryManageGrid();
+    }
+    listo();
+    showToast("✓ Foto añadida a la galería");
+  }, listo);
 }
 
 async function deleteGalleryImage(id) {
@@ -1884,8 +1934,12 @@ function previewCatSlug() {
   const name = document.getElementById("newCatName").value;
   const slug = slugify(name);
   document.getElementById("newCatSlug").value = slug;
-  document.getElementById("newCatPagePreview").textContent = `assets/pages/planes/${slug || "[slug]"}.html`;
-  document.getElementById("newCatFolderPreview").textContent = `assets/images/planes/${slug || "[slug]"}/`;
+  mostrarRutaCat(slug);
+}
+
+function mostrarRutaCat(slug) {
+  slug = slug.trim() || "[identificador]";
+  document.getElementById("newCatPagePreview").textContent = CONFIG.COMPANY_WEB + "/assets/pages/planes/" + (STATIC_CAT_PAGES.includes(slug) ? slug + ".html" : "categoria.html?slug=" + slug);
 }
 
 function setCatStatus(type, msg) {
@@ -2047,12 +2101,17 @@ async function saveBlogPosts() {
   if (ok) showToast("Blog publicado ✓"); else showToast("Guardado localmente ✓ (no se pudo publicar en Supabase)", "error");
 }
 
+// true si Supabase no tiene servicios pero este navegador sí (p. ej. una publicación que falló a medias)
+let servSoloLocal = false;
+
 async function loadServAdicionalesFromSupabase() {
   if (!sbClient) return;
   try {
     const {data: data, error: error} = await sbClient.from("servicios_adicionales").select("*").order("nombre");
     if (error || !data) return;
-    if (data.length > 0) {
+    loadServAdicionales();
+    servSoloLocal = !data.length && servData.items.length > 0;
+    if (!servSoloLocal) {
       const items = data.map(r => ({
         id: r.id,
         nombre: r.nombre,
@@ -2091,6 +2150,7 @@ async function loadServCategorias() {
       if (!error && data) {
         servCategoriasRows = data;
         SERV_CATEGORIAS = data.map(r => ({
+          id: r.id,
           nombre: r.nombre,
           visible: r.visible !== false
         }));
@@ -2104,7 +2164,12 @@ async function loadServCategorias() {
   }
 }
 
+let servCatEliminadas = [];
+
 function openServCategoriasModal() {
+  // Se parte siempre de lo guardado: cerrar sin guardar descarta los cambios
+  if (servCategoriasRows.length) SERV_CATEGORIAS = servCategoriasRows.map(r => ({ id: r.id, nombre: r.nombre, visible: r.visible !== false }));
+  servCatEliminadas = [];
   renderServCategoriasList();
   openModal("servCategoriasModal");
 }
@@ -2138,69 +2203,78 @@ function addServCategoria() {
 
 function removeServCategoria(i) {
   syncServCategoriasFromInputs();
-  const cat = SERV_CATEGORIAS[i].nombre;
-  const enUso = (servData.items || []).filter(s => s.categoria === cat);
+  const c = SERV_CATEGORIAS[i];
+  const guardada = servCategoriasRows.find(r => r.id === c.id);
+  const enUso = guardada ? (servData.items || []).filter(s => s.categoria === guardada.nombre) : [];
   if (enUso.length) {
-    const ok = confirm(`"${cat}" tiene ${enUso.length} servicio(s) asignado(s). Si la eliminas, esos servicios pasarán a la categoría "General". ¿Continuar?`);
-    if (!ok) return;
-    enUso.forEach(s => {
-      s.categoria = "General";
-    });
-    localStorage.setItem(SA_KEY, JSON.stringify(servData));
+    if (guardada.nombre === "General") {
+      showToast(`"General" tiene ${enUso.length} servicio(s). Cámbialos de categoría antes de eliminarla.`, "error");
+      return;
+    }
+    if (!confirm(`"${guardada.nombre}" tiene ${enUso.length} servicio(s). Al guardar, pasarán a la categoría "General". ¿Continuar?`)) return;
+    if (!SERV_CATEGORIAS.some(x => x.nombre === "General")) SERV_CATEGORIAS.push({ nombre: "General", visible: true });
   }
+  if (guardada) servCatEliminadas.push({ id: guardada.id, nombre: guardada.nombre });
   SERV_CATEGORIAS.splice(i, 1);
   renderServCategoriasList();
 }
 
 function syncServCategoriasFromInputs() {
-  const nameInputs = document.querySelectorAll(".serv-cat-input");
-  const visInputs = document.querySelectorAll(".serv-cat-visible-input");
-  if (!nameInputs.length) return;
-  const updated = [];
-  nameInputs.forEach((inp, idx) => {
-    const nombre = inp.value.trim();
-    if (nombre) updated.push({
-      nombre: nombre,
-      visible: visInputs[idx] ? visInputs[idx].checked : true
-    });
+  document.querySelectorAll(".serv-cat-input").forEach(inp => {
+    const c = SERV_CATEGORIAS[+inp.dataset.idx];
+    if (c && inp.value.trim()) c.nombre = inp.value.trim();
   });
-  SERV_CATEGORIAS = updated;
+  document.querySelectorAll(".serv-cat-visible-input").forEach(inp => {
+    const c = SERV_CATEGORIAS[+inp.dataset.idx];
+    if (c) c.visible = inp.checked;
+  });
 }
 
 async function saveServCategorias() {
   syncServCategoriasFromInputs();
-  localStorage.setItem(SERV_CAT_KEY, JSON.stringify(SERV_CATEGORIAS));
-  let ok = false;
-  if (sbClient) {
-    try {
-      await sbClient.from("servicios_categorias").delete().neq("id", "00000000-0000-0000-0000-000000000000");
-      if (SERV_CATEGORIAS.length) {
-        const rows = SERV_CATEGORIAS.map((c, orden) => ({
-          nombre: c.nombre,
-          orden: orden,
-          visible: c.visible !== false
-        }));
-        const {error: error} = await sbClient.from("servicios_categorias").insert(rows);
-        if (error) {
-          console.error("saveServCategorias error:", error.message || JSON.stringify(error), "| code:", error.code, "| details:", error.details, "| hint:", error.hint);
-        } else {
-          ok = true;
-        }
+  if (document.getElementById("servCategoriaNuevaInput").value.trim()) addServCategoria();
+  const nombres = SERV_CATEGORIAS.map(c => c.nombre.toLowerCase());
+  if (new Set(nombres).size !== nombres.length) {
+    showToast("Hay dos categorías con el mismo nombre", "error");
+    return;
+  }
+  if (!sbClient) {
+    showToast("Sin conexión con Supabase — no se guardó", "error");
+    return;
+  }
+  const btn = document.getElementById("servCatSaveBtn");
+  btn.disabled = true;
+  const ok = r => { if (r.error) throw r.error; return r; };
+  const cats = () => sbClient.from("servicios_categorias"), servs = () => sbClient.from("servicios_adicionales");
+  try {
+    // Solo se toca lo que cambió; nunca se borra la lista completa
+    const remotas = ok(await cats().select("*")).data || [];
+    for (const [orden, c] of SERV_CATEGORIAS.entries()) {
+      const r = remotas.find(x => x.id === c.id) || remotas.find(x => x.nombre === c.nombre);
+      const fila = { nombre: c.nombre, orden: orden, visible: c.visible !== false };
+      if (!r) {
+        ok(await cats().insert([ fila ]));
       } else {
-        ok = true;
+        ok(await cats().update(fila).eq("id", r.id));
+        // Al renombrar, sus servicios la siguen
+        if (r.nombre !== c.nombre) ok(await servs().update({ categoria: c.nombre }).eq("categoria", r.nombre));
       }
-    } catch (e) {
-      console.error("saveServCategorias excepción:", e);
     }
-  }
-  await loadServCategorias();
-  renderServAdicList();
-  closeModal("servCategoriasModal");
-  if (ok) {
+    for (const c of servCatEliminadas) {
+      if (!SERV_CATEGORIAS.some(x => x.nombre === c.nombre)) ok(await servs().update({ categoria: "General" }).eq("categoria", c.nombre));
+      ok(await cats().delete().eq("id", c.id));
+    }
+    servCatEliminadas = [];
+    closeModal("servCategoriasModal");
     showToast("Categorías guardadas ✓");
-  } else {
-    showToast("⚠ Se guardó solo en este dispositivo — no se pudo conectar con Supabase", "error");
+  } catch (e) {
+    console.error("saveServCategorias:", e);
+    showToast("No se pudieron guardar todas las categorías: " + (e.message || "error de conexión"), "error");
+  } finally {
+    btn.disabled = false;
   }
+  await initServAdicionales();
+  if (document.getElementById("servCategoriasModal").classList.contains("open")) renderServCategoriasList();
 }
 
 function loadServAdicionales() {
@@ -2251,6 +2325,8 @@ function renderServAdicList() {
   const empty = document.getElementById("servAdicEmpty");
   if (!el) return;
   const items = servData.items || [];
+  document.getElementById("servAdicAviso").style.display = servSoloLocal ? "" : "none";
+  document.getElementById("servAdicAvisoTxt").textContent = `Estos ${items.length} servicio(s) solo están en este navegador: tus clientes no los ven. Revísalos y publícalos.`;
   if (!items.length) {
     el.innerHTML = "";
     if (empty) empty.style.display = "";
@@ -2268,14 +2344,13 @@ function renderServAdicList() {
   });
   el.innerHTML = Object.entries(grouped).map(([cat, list], catIdx) => {
     const catVisible = getServCategoriaVisible(cat);
-    return `\n    <details class="inv-category" ${catIdx === 0 ? "open" : ""} style="background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;${catVisible ? "" : "opacity:0.6"}">\n      <summary style="list-style:none;cursor:pointer;padding:14px 18px;display:flex;align-items:center;gap:8px;user-select:none;font-size:0.92rem;font-weight:700;color:var(--white)">\n        <svg class="inv-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" style="transition:transform 0.2s;flex-shrink:0"><polyline points="9 18 15 12 9 6"/></svg>\n        ${cat.replace(/</g, "&lt;")}\n        <span style="font-size:0.72rem;color:var(--gray-l);font-weight:400">(${list.length})</span>\n        ${catVisible ? "" : '<span style="font-size:0.68rem;color:var(--gray);font-weight:400">— oculta en la página principal</span>'}\n      </summary>\n      <div style="padding:0 18px 18px;display:flex;flex-direction:column;gap:10px">\n        ${list.map(s => {
-      const i = s._idx;
+    return `\n    <details class="inv-category" data-cat="${escapeHtmlCat(cat)}" ${catIdx === 0 ? "open" : ""} style="background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;${catVisible ? "" : "opacity:0.6"}">\n      <summary style="list-style:none;cursor:pointer;padding:14px 18px;display:flex;align-items:center;gap:8px;user-select:none;font-size:0.92rem;font-weight:700;color:var(--white)">\n        <svg class="inv-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" style="transition:transform 0.2s;flex-shrink:0"><polyline points="9 18 15 12 9 6"/></svg>\n        ${cat.replace(/</g, "&lt;")}\n        <span style="font-size:0.72rem;color:var(--gray-l);font-weight:400">(${list.length})</span>\n        ${catVisible ? "" : '<span style="font-size:0.68rem;color:var(--gray);font-weight:400">— oculta en la página principal</span>'}\n      </summary>\n      <div style="padding:0 18px 18px;display:flex;flex-direction:column;gap:10px">\n        ${list.map(s => {
       const insumoNames = (s.insumos || []).map(v => {
         loadInvData();
         const inv = invItems.find(x => x.id === v.insumoId);
         return inv ? `${inv.titulo} (${v.unidades || 0} un)` : "?";
       }).join(", ");
-      return `\n          <div style="display:flex;align-items:center;gap:10px;background:var(--dark);border:1px solid var(--border);border-radius:10px;padding:12px 16px;flex-wrap:wrap">\n            <div style="display:flex;flex-direction:column;gap:3px;flex-shrink:0">\n              <button onclick="moveServAdic(${i},-1)" style="background:none;border:none;color:var(--gray-l);cursor:pointer;font-size:0.75rem;line-height:1;padding:0" ${i === 0 ? "disabled" : ""}>▲</button>\n              <button onclick="moveServAdic(${i},1)"  style="background:none;border:none;color:var(--gray-l);cursor:pointer;font-size:0.75rem;line-height:1;padding:0" ${i === items.length - 1 ? "disabled" : ""}>▼</button>\n            </div>\n            <div style="flex:1;min-width:160px">\n              <div style="font-weight:700;font-size:0.92rem;color:var(--white)">${s.nombre || "Sin nombre"}</div>\n              ${s.descripcion ? `<div style="font-size:0.78rem;color:var(--gray-l)">${s.descripcion}</div>` : ""}\n              ${s.usaInsumo && s.insumos?.length ? `<div style="font-size:0.75rem;color:var(--pink-l);margin-top:3px">📦 ${insumoNames}</div>` : ""}\n              ${s.usaInsumo && !s.insumos?.length ? `<div style="font-size:0.75rem;color:#fca5a5;margin-top:3px">⚠ Sin insumos vinculados</div>` : ""}\n            </div>\n            <div style="font-weight:700;color:var(--pink-l);font-size:1rem;white-space:nowrap">$${parseFloat(s.precio || 0).toFixed(2)}</div>\n            <div style="display:flex;gap:6px">\n              <button class="btn btn-sm btn-outline" data-servid="${s.id}" onclick="openServModal(this.dataset.servid)">✏</button>\n              <button class="btn btn-sm btn-red" data-servid="${s.id}" onclick="deleteServAdic(this.dataset.servid)">🗑</button>\n            </div>\n          </div>`;
+      return `\n          <div style="display:flex;align-items:center;gap:10px;background:var(--dark);border:1px solid var(--border);border-radius:10px;padding:12px 16px;flex-wrap:wrap">\n            <div style="flex:1;min-width:160px">\n              <div style="font-weight:700;font-size:0.92rem;color:var(--white)">${s.nombre || "Sin nombre"}</div>\n              ${s.descripcion ? `<div style="font-size:0.78rem;color:var(--gray-l)">${s.descripcion}</div>` : ""}\n              ${s.usaInsumo && s.insumos?.length ? `<div style="font-size:0.75rem;color:var(--pink-l);margin-top:3px">📦 ${insumoNames}</div>` : ""}\n              ${s.usaInsumo && !s.insumos?.length ? `<div style="font-size:0.75rem;color:#fca5a5;margin-top:3px">⚠ Sin insumos vinculados</div>` : ""}\n            </div>\n            <div style="font-weight:700;color:var(--pink-l);font-size:1rem;white-space:nowrap">$${parseFloat(s.precio || 0).toFixed(2)}</div>\n            <div style="display:flex;gap:6px">\n              <button class="btn btn-sm btn-outline" data-servid="${s.id}" onclick="openServModal(this.dataset.servid)">✏</button>\n              <button class="btn btn-sm btn-red" data-servid="${s.id}" onclick="deleteServAdic(this.dataset.servid)">🗑</button>\n            </div>\n          </div>`;
     }).join("")}\n      </div>\n    </details>`;
   }).join("");
   el.querySelectorAll(".inv-category").forEach(det => {
@@ -2338,7 +2413,37 @@ function renderServInsumosList() {
   el.innerHTML = servTempInsumos.map((v, i) => `\n    <div style="display:flex;align-items:center;gap:8px;background:var(--dark);border-radius:9px;padding:10px 12px;flex-wrap:wrap">\n      <select oninput="servTempInsumos[${i}].insumoId=this.value"\n        style="flex:2;min-width:140px;background:var(--black);border:1px solid var(--border);border-radius:6px;color:var(--white);font-family:var(--font);font-size:0.82rem;padding:5px 8px;outline:none">\n        ${options.replace(`value="${v.insumoId}"`, `value="${v.insumoId}" selected`)}\n      </select>\n      <div style="display:flex;align-items:center;gap:4px;font-size:0.8rem">\n        <span style="color:var(--gray)">Un:</span>\n        <input type="number" value="${v.unidades}" min="0" step="1" oninput="servTempInsumos[${i}].unidades=+this.value"\n          style="width:48px;background:var(--black);border:1px solid var(--border);border-radius:6px;color:var(--white);font-family:var(--font);font-size:0.8rem;padding:4px 6px;text-align:center;outline:none" />\n\n      </div>\n      <button onclick="servTempInsumos.splice(${i},1);renderServInsumosList()"\n        style="background:none;border:none;color:#fca5a5;cursor:pointer;font-size:0.9rem;padding:0 4px">✕</button>\n    </div>`).join("");
 }
 
-function saveServModal() {
+function filaServicio(s) {
+  return {
+    id: s.id,
+    nombre: s.nombre || "",
+    precio: parseFloat(s.precio) || 0,
+    categoria: s.categoria || "General",
+    descripcion: s.descripcion || "",
+    usa_insumo: s.usaInsumo || false,
+    insumos: s.insumos || []
+  };
+}
+
+/** Guarda un servicio en Supabase. Devuelve "" si todo fue bien, o el motivo del error. */
+async function guardarServicioRemoto(s) {
+  if (!sbClient) return "sin conexión con Supabase";
+  try {
+    let {error: error} = await sbClient.from("servicios_adicionales").upsert([ filaServicio(s) ], { onConflict: "id" });
+    if (error && /uuid/i.test(error.message || "") && window.crypto?.randomUUID) {
+      // La tabla usa identificadores uuid
+      s.id = crypto.randomUUID();
+      ({error: error} = await sbClient.from("servicios_adicionales").upsert([ filaServicio(s) ], { onConflict: "id" }));
+    }
+    if (error) console.error("guardarServicioRemoto:", error);
+    return error ? error.message || "error desconocido" : "";
+  } catch (e) {
+    console.error("guardarServicioRemoto:", e);
+    return "no hay conexión";
+  }
+}
+
+async function saveServModal() {
   const nombre = document.getElementById("servModalNombre").value.trim();
   const precio = parseFloat(document.getElementById("servModalPrecio").value) || 0;
   const categoria = document.getElementById("servModalCategoria").value;
@@ -2353,83 +2458,80 @@ function saveServModal() {
   loadServAdicionales();
   const existingId = document.getElementById("servModalId").value;
   const usaInsumo = document.getElementById("servModalUsaInsumo").checked;
-  const desc = document.getElementById("servModalDesc").value.trim();
-  const insumos = usaInsumo ? servTempInsumos.filter(v => v.insumoId) : [];
-  if (existingId) {
-    const s = servData.items.find(x => x.id === existingId);
-    if (s) Object.assign(s, {
-      nombre: nombre,
-      precio: precio,
-      categoria: categoria,
-      descripcion: desc,
-      usaInsumo: usaInsumo,
-      insumos: insumos
-    });
-  } else {
-    servData.items.push({
-      id: genServId(),
-      nombre: nombre,
-      precio: precio,
-      categoria: categoria,
-      descripcion: desc,
-      usaInsumo: usaInsumo,
-      insumos: insumos
-    });
+  const servicio = {
+    id: existingId || genServId(),
+    nombre: nombre,
+    precio: precio,
+    categoria: categoria,
+    descripcion: document.getElementById("servModalDesc").value.trim(),
+    usaInsumo: usaInsumo,
+    insumos: usaInsumo ? servTempInsumos.filter(v => v.insumoId) : []
+  };
+  const btn = document.getElementById("servModalSaveBtn");
+  btn.disabled = true;
+  const fallo = await guardarServicioRemoto(servicio);
+  btn.disabled = false;
+  if (fallo) {
+    // El formulario sigue abierto para no perder lo escrito
+    showToast("No se guardó: " + fallo, "error");
+    return;
   }
+  const i = servData.items.findIndex(x => x.id === existingId);
+  if (existingId && i >= 0) servData.items[i] = servicio; else servData.items.push(servicio);
   localStorage.setItem(SA_KEY, JSON.stringify(servData));
   closeModal("servModal");
-  renderServAdicList();
-  showToast("Servicio guardado ✓");
+  // Con servicios locales sin publicar no se relee: Supabase aún no los tiene
+  if (servSoloLocal) renderServAdicList(); else await initServAdicionales();
+  abrirCategoriaServicio(categoria);
+  showToast(existingId ? "Servicio actualizado ✓" : "Servicio creado ✓");
 }
 
-function deleteServAdic(id) {
+/** Deja a la vista la categoría del servicio recién guardado. */
+function abrirCategoriaServicio(categoria) {
+  document.querySelectorAll("#servAdicList .inv-category").forEach(d => { if (d.dataset.cat === categoria) d.open = true; });
+}
+
+async function deleteServAdic(id) {
   if (!confirm("¿Eliminar este servicio?")) return;
-  loadServAdicionales();
-  servData.items = servData.items.filter(x => x.id !== id);
-  localStorage.setItem(SA_KEY, JSON.stringify(servData));
-  renderServAdicList();
-  showToast("Servicio eliminado", "error");
-}
-
-function moveServAdic(idx, dir) {
-  const arr = servData.items;
-  const ni = idx + dir;
-  if (ni < 0 || ni >= arr.length) return;
-  [arr[idx], arr[ni]] = [ arr[ni], arr[idx] ];
-  renderServAdicList();
-}
-
-async function saveServAdicionales() {
-  loadServAdicionales();
-  localStorage.setItem(SA_KEY, JSON.stringify(servData));
   if (!sbClient) {
-    showToast("Guardados localmente — sin conexión Supabase", "error");
+    showToast("Sin conexión con Supabase — no se eliminó", "error");
     return;
   }
   try {
-    await sbClient.from("servicios_adicionales").delete().neq("id", "___none___");
-    if (servData.items && servData.items.length > 0) {
-      const rows = servData.items.map(s => ({
-        id: s.id || genServId(),
-        nombre: s.nombre || "",
-        precio: parseFloat(s.precio) || 0,
-        categoria: s.categoria || "General",
-        descripcion: s.descripcion || "",
-        usa_insumo: s.usaInsumo || false,
-        insumos: s.insumos || []
-      }));
-      const {error: error} = await sbClient.from("servicios_adicionales").insert(rows);
-      if (error) {
-        console.error("saveServAdicionales:", error);
-        showToast("Error al guardar en Supabase", "error");
-        return;
-      }
-    }
-    showToast("Servicios adicionales guardados ✓");
+    const {error: error} = await sbClient.from("servicios_adicionales").delete().eq("id", id);
+    if (error) throw error;
+    const {data: data, error: e2} = await sbClient.from("servicios_adicionales").select("id").eq("id", id);
+    if (e2) throw e2;
+    if (data && data.length) throw new Error("Supabase no permitió borrarlo");
   } catch (e) {
-    console.error("saveServAdicionales:", e);
-    showToast("Guardados localmente — error Supabase", "error");
+    console.error("deleteServAdic:", e);
+    showToast("No se eliminó: " + (e.message || "error de conexión"), "error");
+    return;
   }
+  loadServAdicionales();
+  servData.items = servData.items.filter(x => x.id !== id);
+  localStorage.setItem(SA_KEY, JSON.stringify(servData));
+  if (!servData.items.length) servSoloLocal = false;
+  renderServAdicList();
+  showToast("Servicio eliminado ✓");
+}
+
+async function publicarServiciosLocales(btn) {
+  btn.disabled = true;
+  loadServAdicionales();
+  let fallo = "";
+  for (const s of servData.items) {
+    if (!s.id) s.id = genServId();
+    if (fallo = await guardarServicioRemoto(s)) break;
+  }
+  localStorage.setItem(SA_KEY, JSON.stringify(servData));
+  btn.disabled = false;
+  if (fallo) {
+    showToast("No se pudieron publicar: " + fallo, "error");
+    return;
+  }
+  await initServAdicionales();
+  showToast("Servicios publicados ✓");
 }
 
 async function initServAdicionales() {
@@ -2490,57 +2592,42 @@ function loadInvData() {
   }
 }
 
-async function saveInvData() {
-  const data = {
-    categories: invCategories,
-    items: invItems
-  };
+function guardarInvLocal() {
   localStorage.setItem(INV_KEY, JSON.stringify(invItems));
   localStorage.setItem(INV_CAT_KEY, JSON.stringify(invCategories));
-  if (!sbClient) {
-    showToast("Guardado localmente — sin conexión Supabase", "error");
-    return;
-  }
+}
+
+/** Ejecuta un cambio en Supabase. Devuelve true si se guardó; si no, avisa con el motivo. */
+async function invRemoto(accion) {
   try {
-    await sbClient.from("inventario_categorias").delete().neq("id", "___none___");
-    if (invCategories.length > 0) {
-      const catRows = invCategories.map((c, orden) => ({
-        id: c.id,
-        nombre: c.nombre,
-        orden: orden
-      }));
-      const {error: catError} = await sbClient.from("inventario_categorias").insert(catRows);
-      if (catError) console.error("saveInvData (categorías):", catError.message || JSON.stringify(catError));
-    }
-    if (invItems.length > 0) {
-      await sbClient.from("inventario").delete().neq("id", "___none___");
-      const {error: error} = await sbClient.from("inventario").insert(invItems.map(i => ({
-        id: i.id,
-        nombre: i.titulo || i.name || i.nombre || "",
-        categoria_id: i.categoryId || i.category || i.categoria_id || "",
-        categoria: i.categoryId || i.category || i.categoria || "",
-        cantidad: parseInt(i.stockUnidades || i.cantidad) || 0,
-        unidad: i.unidad || "unidad",
-        precio: parseFloat(i.precio || i.price) || 0,
-        codigo_barras: i.barcodeValue || i.barcode || i.codigo_barras || "",
-        notas: i.descripcion || i.notes || i.notas || "",
-        foto: i.foto || "",
-        tiendas: i.tiendas || [],
-        usa_foto: i.usaFoto !== undefined ? i.usaFoto : true
-      })));
-      if (error) {
-        console.error("saveInvData:", error);
-        showToast("Error al guardar inventario: " + error.message, "error");
-        return;
-      }
-    } else {
-      await sbClient.from("inventario").delete().neq("id", "___none___");
-    }
-    showToast("Inventario guardado ✓");
+    if (!sbClient) throw new Error("sin conexión con Supabase");
+    const {data: data, error: error} = await accion();
+    if (error) throw error;
+    if (Array.isArray(data) && !data.length) throw new Error("Supabase no permitió el cambio");
+    return true;
   } catch (e) {
-    console.error("saveInvData:", e);
-    showToast("Guardado localmente — error Supabase", "error");
+    console.error("inventario:", e);
+    showToast("No se guardó: " + (e.message || "error de conexión"), "error");
+    return false;
   }
+}
+
+/** Fila para Supabase. Sin conStock no se toca la cantidad, que también cambia al entregar reservas. */
+function filaInsumo(i, conStock) {
+  const f = {
+    nombre: i.titulo || "",
+    categoria_id: i.categoryId || "",
+    categoria: i.categoryId || "",
+    unidad: i.unidad || "unidad",
+    precio: parseFloat(i.precio) || 0,
+    codigo_barras: i.barcodeValue || "",
+    notas: i.descripcion || "",
+    foto: i.foto || "",
+    tiendas: i.tiendas || [],
+    usa_foto: i.usaFoto !== undefined ? i.usaFoto : true
+  };
+  if (conStock) f.cantidad = parseInt(i.stockUnidades, 10) || 0;
+  return f;
 }
 
 async function syncInvFromSupabase() {
@@ -2593,16 +2680,11 @@ async function saveInvCategory() {
   }
   loadInvData();
   const existingId = document.getElementById("invCategoryId").value;
-  if (existingId) {
-    const cat = invCategories.find(c => c.id === existingId);
-    if (cat) cat.nombre = nombre;
-  } else {
-    invCategories.push({
-      id: genInvId(),
-      nombre: nombre
-    });
-  }
-  saveInvData();
+  const cat = existingId ? invCategories.find(c => c.id === existingId) : null;
+  const nueva = { id: genInvId(), nombre: nombre };
+  if (!await invRemoto(() => cat ? sbClient.from("inventario_categorias").update({ nombre: nombre }).eq("id", cat.id).select("id") : sbClient.from("inventario_categorias").insert([ { ...nueva, orden: invCategories.length } ]))) return;
+  if (cat) cat.nombre = nombre; else invCategories.push(nueva);
+  guardarInvLocal();
   closeModal("invCategoryModal");
   renderInvCategoryTabs();
   renderInvItems();
@@ -2611,12 +2693,14 @@ async function saveInvCategory() {
 
 async function deleteInvCategory(id) {
   if (!confirm("¿Eliminar esta categoría? Los insumos de esta categoría quedarán sin categoría.")) return;
+  if (!await invRemoto(() => sbClient.from("inventario").update({ categoria_id: "", categoria: "" }).eq("categoria_id", id))) return;
+  if (!await invRemoto(() => sbClient.from("inventario_categorias").delete().eq("id", id).select("id"))) return;
   loadInvData();
   invCategories = invCategories.filter(c => c.id !== id);
   invItems.forEach(it => {
     if (it.categoryId === id) it.categoryId = "";
   });
-  saveInvData();
+  guardarInvLocal();
   if (invActiveFilter === id) invActiveFilter = "all";
   renderInvCategoryTabs();
   renderInvItems();
@@ -2707,43 +2791,34 @@ async function saveInvItem() {
   const tiendas = invTempStores.filter(s => s.nombre.trim());
   const usaFoto = document.getElementById("invItemUsaFoto").checked;
   const stockUnidades = parseInt(document.getElementById("invItemStockUnidades").value) || 0;
-  if (existingId) {
-    const item = invItems.find(x => x.id === existingId);
-    if (item) {
-      item.titulo = titulo;
-      item.categoryId = categoryId;
-      item.descripcion = descripcion;
-      item.tiendas = tiendas;
-      item.stockUnidades = stockUnidades;
-      item.usaFoto = usaFoto;
-      if (!usaFoto) item.foto = ""; else if (invTempPhoto) item.foto = invTempPhoto;
-    }
-  } else {
-    const newId = genInvId();
-    invItems.push({
-      id: newId,
-      titulo: titulo,
-      categoryId: categoryId,
-      descripcion: descripcion,
-      tiendas: tiendas,
-      foto: usaFoto ? invTempPhoto || "" : "",
-      usaFoto: usaFoto,
-      stockUnidades: stockUnidades,
-      barcodeValue: genBarcodeValue(titulo),
-      creadoEn: (new Date).toLocaleDateString("es-PA")
-    });
-  }
-  saveInvData();
+  const anterior = existingId ? invItems.find(x => x.id === existingId) : null;
+  const item = {
+    ...anterior || { id: genInvId(), barcodeValue: genBarcodeValue(titulo), creadoEn: (new Date).toLocaleDateString("es-PA") },
+    titulo: titulo,
+    categoryId: categoryId,
+    descripcion: descripcion,
+    tiendas: tiendas,
+    usaFoto: usaFoto,
+    foto: usaFoto ? invTempPhoto || anterior?.foto || "" : "",
+    stockUnidades: stockUnidades
+  };
+  // La cantidad solo se escribe si la cambiaste aquí: pudo bajar por una entrega mientras tanto
+  const conStock = !anterior || stockUnidades !== (anterior.stockUnidades || 0);
+  if (!await invRemoto(() => anterior ? sbClient.from("inventario").update(filaInsumo(item, conStock)).eq("id", item.id).select("id") : sbClient.from("inventario").insert([ { id: item.id, ...filaInsumo(item, true) } ]))) return;
+  if (anterior) invItems[invItems.indexOf(anterior)] = item; else invItems.push(item);
+  guardarInvLocal();
   closeModal("invItemModal");
+  await loadInvFromSupabase();
   renderInvItems();
   showToast("Insumo guardado ✓");
 }
 
 async function deleteInvItem(id) {
   if (!confirm("¿Eliminar este insumo?")) return;
+  if (!await invRemoto(() => sbClient.from("inventario").delete().eq("id", id).select("id"))) return;
   loadInvData();
   invItems = invItems.filter(x => x.id !== id);
-  saveInvData();
+  guardarInvLocal();
   renderInvItems();
   showToast("Insumo eliminado", "error");
 }
@@ -2809,7 +2884,8 @@ function viewInvBarcode(id) {
   currentBarcodeItem = item;
   if (!item.barcodeValue) {
     item.barcodeValue = genBarcodeValue(item.titulo);
-    saveInvData();
+    guardarInvLocal();
+    invRemoto(() => sbClient.from("inventario").update({ codigo_barras: item.barcodeValue }).eq("id", item.id).select("id"));
   }
   document.getElementById("invBarcodeModalTitle").textContent = item.titulo;
   document.getElementById("invBarcodeCode").textContent = item.barcodeValue;
@@ -3053,18 +3129,51 @@ function openBarcodeScanner() {
   });
 }
 
+let guardandoPlan = false;
+
 async function savePubPlanModal() {
+  if (guardandoPlan) return;   // un doble clic no debe crear dos planes
+  guardandoPlan = true;
+  const btn = document.querySelector("#pubPlanModal .btn-row .btn-pink");
+  btn.disabled = true;
+  btn.textContent = "Guardando...";
+  try {
+    await guardarPubPlan();
+  } catch (e) {
+    console.error("savePubPlanModal:", e);
+    showToast("No se pudo guardar el plan: " + e.message, "error");
+  } finally {
+    guardandoPlan = false;
+    btn.disabled = false;
+    btn.textContent = "Guardar plan";
+  }
+}
+
+async function guardarPubPlan() {
   const nombre = document.getElementById("ppNombre").value.trim();
-  const precio = parseFloat(document.getElementById("ppPrecio").value) || 0;
+  const precio = parseFloat(document.getElementById("ppPrecio").value);
   const categoria = document.getElementById("ppCategoria").value;
   const incluye = document.getElementById("ppIncluye").value.split("\n").map(s => s.trim()).filter(Boolean);
   if (!nombre || !categoria) {
     showToast("Completa nombre y categoría", "error");
     return;
   }
-  const existing = editingPlanIdx !== null ? publicPlans[editingPlanIdx] : null;
+  if (!(precio >= 0)) {
+    showToast("Escribe el precio del plan (0 si es gratis)", "error");
+    return;
+  }
+  if (planTempInsumos.some(x => x.insumoId && !(x.unidades > 0))) {
+    showToast("Indica la cantidad de cada insumo", "error");
+    return;
+  }
+  const editando = editingPlanId;
+  const existing = editando ? publicPlans.find(p => p.id === editando) : null;
+  if (editando && !existing) {
+    showToast("Ese plan ya no existe. Recarga la página.", "error");
+    return;
+  }
   const id = existing?.id || "plan_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
-  const orden = existing ? existing.orden : publicPlans.length;
+  const orden = existing ? existing.orden : publicPlans.reduce((m, p) => Math.max(m, Number(p.orden) || 0), -1) + 1;
   const plan = {
     id: id,
     nombre: nombre,
@@ -3088,17 +3197,18 @@ async function savePubPlanModal() {
     showToast("Sin conexión con Supabase — no se pudo guardar", "error");
     return;
   }
-  if (editingPlanIdx !== null) {
-    publicPlans[editingPlanIdx] = plan;
-  } else {
-    publicPlans.push(plan);
-  }
+  const pos = publicPlans.findIndex(p => p.id === id);
+  if (pos >= 0) publicPlans[pos] = plan;
+  else publicPlans.push(plan);
+  ultimaCategoria = "";
   localStorage.setItem(PP_KEY, JSON.stringify(publicPlans));
+  const insumosOk = await guardarPlanInsumos(id);
   const reglasOk = await guardarReglasPlan(id);
   closeModal("pubPlanModal");
   renderPublicPlans();
-  if (!reglasOk) showToast("El plan se guardó, pero no lo que pide el formulario de reserva. Edítalo e inténtalo de nuevo.", "error");
-  else showToast(editingPlanIdx !== null ? "✓ Plan actualizado" : "✓ Plan creado");
+  if (!insumosOk) showToast("El plan se guardó, pero no sus insumos. Edítalo e inténtalo de nuevo.", "error");
+  else if (!reglasOk) showToast("El plan se guardó, pero no lo que pide el formulario de reserva. Edítalo e inténtalo de nuevo.", "error");
+  else showToast(editando ? "✓ Plan actualizado" : "✓ Plan creado");
 }
 
 function addFaqItem() {
@@ -3172,7 +3282,7 @@ async function uploadBarcodeImage() {
     if (item) {
       item.barcodePath = path;
       item.barcodeUrl = `${siteImg(path)}`;
-      await saveInvData();
+      guardarInvLocal();
     }
     msg.textContent = "✓ Código subido";
     msg.style.color = "#86efac";
@@ -3225,6 +3335,20 @@ async function startZxingScanner(videoId, onDetect) {
     showToast("No se pudo acceder a la cámara: " + e.message, "error");
   }
 }
+
+// Arrastrar y soltar fotos en las zonas de categorías
+[ [ "newCatDropZone", f => handleNewCatPhoto(f) ], [ "editCatDropZone", f => handleEditCatPhoto(f) ], [ "galleryAddZone", f => handleGalleryUpload(f) ] ].forEach(([id, usar]) => {
+  const zona = document.getElementById(id);
+  zona.addEventListener("dragover", e => { e.preventDefault(); zona.style.background = "rgba(233,30,140,.1)"; });
+  zona.addEventListener("dragleave", () => { zona.style.background = "var(--dark)"; });
+  zona.addEventListener("drop", e => {
+    e.preventDefault();
+    zona.style.background = "var(--dark)";
+    usar(e.dataTransfer.files[0]);
+  });
+});
+// Soltar una foto fuera de la zona no debe sacar al usuario de la página
+[ "dragover", "drop" ].forEach(ev => window.addEventListener(ev, e => e.preventDefault()));
 
 document.addEventListener("DOMContentLoaded", () => {
   refreshPublicPlans();

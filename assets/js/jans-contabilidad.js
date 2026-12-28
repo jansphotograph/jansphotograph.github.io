@@ -1,0 +1,298 @@
+/*
+ * jans-contabilidad.js — Ingresos por mes según la fecha en que se recibió cada pago, y su Excel.
+ *
+ *   JansContabilidad.init({ sb, contenedor, aviso })
+ *
+ * Los pagos los anota Supabase cada vez que cambia un abono o una cancelación
+ * (supabase/10-contabilidad-pagos.sql). Aquí se consultan, se corrige su fecha o método y se exportan.
+ */
+(function () {
+  "use strict";
+
+  var MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+  var METODOS = ["Yappy", "Efectivo", "Otro"];
+  var ESTADOS = { pending: "Pendiente", confirmed: "Confirmada", approved: "Confirmada", booked: "Confirmada", completed: "Completada", postponed: "Aplazada", cancelled: "Cancelada", declined: "Declinada", rejected: "Cancelada" };
+  var EXCELJS = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+  var sb, box, aviso, movs = [], pedido = 0;
+
+  function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]; }); }
+  function num(v) { return parseFloat(v) || 0; }
+  function cent(v) { return Math.round(v * 100) / 100; }
+  function money(v) { return (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function z(n) { return String(n).padStart(2, "0"); }
+  function hoy() { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Panama", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
+  function porFecha(a, b) { return a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id; }
+  function suma(l) { return cent(l.reduce(function (s, m) { return s + m.monto; }, 0)); }
+  function periodo(anio, mes) {
+    if (!mes) return { desde: anio + "-01-01", hasta: anio + "-12-31", titulo: "Año " + anio, archivo: "Ingresos " + anio, anual: true, anio: anio };
+    return { desde: anio + "-" + z(mes) + "-01", hasta: anio + "-" + z(mes) + "-" + z(new Date(anio, mes, 0).getDate()), titulo: MESES[mes - 1] + " " + anio, archivo: "Ingresos " + anio + "-" + z(mes), anio: anio };
+  }
+
+  /** Lee todas las filas, de 1000 en 1000 (el máximo por consulta de Supabase). */
+  async function todas(consulta) {
+    var out = [];
+    for (var i = 0; ; i += 1000) {
+      var r = await consulta().range(i, i + 999);
+      if (r.error) throw r.error;
+      out = out.concat(r.data || []);
+      if (!r.data || r.data.length < 1000) return out;
+    }
+  }
+
+  function precioPlan(plan, planes) {
+    var t = String(plan || ""), limpio = t.replace(/\s*\(\$[\d.,]+\)\s*$/, "").trim();
+    var p = planes.find(function (x) { return x.nombre === t; }) || planes.find(function (x) { return x.nombre === limpio; });
+    if (p) return num(p.precio);
+    var m = /\(\$([\d.,]+)\)/.exec(t);
+    return m ? num(m[1].replace(",", "")) : 0;
+  }
+
+  async function cargar(per) {
+    var r = await Promise.all([
+      todas(function () { return sb.from("contabilidad_pagos").select("*").gte("fecha", per.desde).lte("fecha", per.hasta).order("fecha", { ascending: true }).order("id", { ascending: true }); }),
+      todas(function () { return sb.from("reservas").select("*").order("id", { ascending: true }); }),
+      todas(function () { return sb.from("cotizaciones").select("*").order("id", { ascending: true }); }),
+      sb.from("planes_publicos").select("nombre,precio")
+    ]);
+    var planes = r[3].data || [], res = {}, cot = {}, numCot = {};
+    r[1].forEach(function (x) { res[x.id] = x; });
+    r[2].forEach(function (x) { cot[x.id] = x; if (x.numero) numCot[x.numero] = 1; });
+    return r[0].map(function (p) {
+      var esRes = p.origen === "reserva", x = (esRes ? res : cot)[p.origen_id];
+      // Fuera: eliminadas, y copias de una cotización guardadas como reserva (se contaría dos veces)
+      if (!x || x.status === "deleted" || (esRes && (cot[x.id] || (/^COT-/i.test(x.numero || "") && numCot[x.numero])))) return null;
+      var manual = x.totalManual, extras = Array.isArray(x.extras) ? x.extras : [];
+      var total = esRes
+        ? (manual != null && manual !== "" ? num(manual) : precioPlan(x.plan, planes)) + extras.reduce(function (s, e) { return s + num(e.precio); }, 0) + num(x.costo_personas) + num(x.costo_exterior) + num(x.costo_transporte)
+        : num(x.total);
+      var pagado = num(x.abono) + num(esRes ? x.cancelado : x.pagado);
+      return {
+        id: p.id, fecha: String(p.fecha).slice(0, 10), monto: num(p.monto), metodo: p.metodo || "", estimada: !!p.estimada,
+        concepto: num(p.monto) < 0 ? "Devolución / ajuste" : p.concepto === "abono" ? "Abono" : "Cancelación",
+        origen: esRes ? "Reserva" : "Cotización", numero: x.numero || "", factura: (esRes ? x.facturaNumero : x.factura_numero) || "",
+        cliente: (esRes ? x.nombre : x.client_name) || "", cedula: (esRes ? x.clientId : x.client_id) || "", plan: x.plan || "",
+        estado: ESTADOS[x.status] || x.status || "", total: cent(total), saldo: cent(Math.max(0, total - pagado))
+      };
+    }).filter(Boolean).sort(porFecha);
+  }
+
+  function motivo(e) {
+    var m = (e && e.message) || "";
+    if (/contabilidad_pagos/.test(m)) return "Falta ejecutar 10-contabilidad-pagos.sql en Supabase.";
+    return "No se pudieron cargar los pagos" + (m ? ": " + m : ". Revisa tu conexión.");
+  }
+
+  // ───────────── Pantalla ─────────────
+  function elegido() { return periodo(+box.querySelector("#contAnio").value, +box.querySelector("#contMes").value); }
+
+  async function refrescar() {
+    var turno = ++pedido, per = elegido(), cuerpo = box.querySelector("#contCuerpo"), btn = box.querySelector("#contExcel");
+    btn.disabled = true;
+    btn.textContent = per.anual ? "⬇ Excel del año" : "⬇ Excel del mes";
+    cuerpo.innerHTML = '<p class="cont-nota">Cargando pagos…</p>';
+    try {
+      var lista = await cargar(per);
+      if (turno !== pedido) return;
+      movs = lista;
+      btn.disabled = !movs.length;
+      pintar();
+    } catch (e) {
+      if (turno !== pedido) return;
+      console.error("contabilidad:", e);
+      movs = [];
+      cuerpo.innerHTML = '<p class="cont-nota" style="color:#fca5a5">' + esc(motivo(e)) + "</p>";
+    }
+  }
+
+  function pintar() {
+    var cuerpo = box.querySelector("#contCuerpo");
+    if (!movs.length) { cuerpo.innerHTML = '<p class="cont-nota">No hay pagos registrados en este periodo.</p>'; return; }
+    var porMetodo = METODOS.concat([""]).map(function (m) {
+      var l = movs.filter(function (x) { return m ? x.metodo === m : METODOS.indexOf(x.metodo) < 0; });
+      return { nombre: m || "Sin especificar", n: l.length, total: suma(l) };
+    }).filter(function (x) { return x.n; });
+    var est = movs.filter(function (m) { return m.estimada; }).length;
+    var dato = function (t, v, s) { return '<div class="cont-dato"><span>' + esc(t) + "</span><strong>" + v + "</strong><small>" + esc(s) + "</small></div>"; };
+    var pagos = function (n) { return n + (n === 1 ? " movimiento" : " movimientos"); };
+    cuerpo.innerHTML = '<div class="cont-datos">' + dato("Total recibido", money(suma(movs)), pagos(movs.length)) + porMetodo.map(function (x) { return dato(x.nombre, money(x.total), pagos(x.n)); }).join("") + "</div>" +
+      (est ? '<p class="cont-aviso">⚠ ' + est + (est === 1 ? " pago tiene" : " pagos tienen") + " fecha estimada, porque " + (est === 1 ? "se anotó" : "se anotaron") + " antes de activar este registro. Corrige la fecha o pulsa ✓ si es correcta.</p>" : "") +
+      '<div class="table-wrap" style="max-height:480px;overflow:auto"><table><thead><tr><th>Fecha de pago</th><th>N.º</th><th>Cliente</th><th>Concepto</th><th>Método</th><th style="text-align:right">Monto</th></tr></thead><tbody>' +
+      movs.map(function (m) {
+        var ops = [""].concat(METODOS); if (ops.indexOf(m.metodo) < 0) ops.push(m.metodo);
+        return '<tr data-id="' + m.id + '"' + (m.estimada ? ' class="cont-est"' : "") + '><td style="white-space:nowrap"><input type="date" aria-label="Fecha de pago" max="' + hoy() + '" value="' + m.fecha + '" />' + (m.estimada ? ' <button type="button" class="btn btn-sm btn-outline" data-ok title="La fecha es correcta" aria-label="Confirmar fecha">✓</button>' : "") +
+          "</td><td>" + esc(m.numero || "—") + (m.factura ? '<div class="cont-sub">Fact. #' + esc(m.factura) + "</div>" : "") + "</td><td><strong>" + esc(m.cliente || "—") + '</strong><div class="cont-sub">' + esc(m.plan) + "</div></td><td>" + esc(m.concepto) +
+          '</td><td><select aria-label="Método de pago">' + ops.map(function (o) { return '<option value="' + esc(o) + '"' + (o === m.metodo ? " selected" : "") + ">" + (esc(o) || "Sin especificar") + "</option>"; }).join("") +
+          '</select></td><td style="text-align:right;font-weight:700;color:' + (m.monto < 0 ? "#fca5a5" : "#86efac") + '">' + money(m.monto) + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+  }
+
+  async function corregir(id, cambio) {
+    var r;
+    try { r = await sb.from("contabilidad_pagos").update(cambio).eq("id", id).select("id"); } catch (e) { r = { error: e }; }
+    if (r.error || (r.data && !r.data.length)) {
+      aviso("No se guardó el cambio" + (r.error && r.error.message ? ": " + r.error.message : ""), "error");
+      pintar();
+      return;
+    }
+    var m = movs.find(function (x) { return x.id === id; });
+    Object.assign(m, cambio);
+    var per = elegido(), fuera = m.fecha < per.desde || m.fecha > per.hasta;
+    if (fuera) movs = movs.filter(function (x) { return x !== m; });
+    movs.sort(porFecha);
+    box.querySelector("#contExcel").disabled = !movs.length;
+    pintar();
+    aviso(fuera ? "Pago movido a " + MESES[+m.fecha.slice(5, 7) - 1] + " " + m.fecha.slice(0, 4) + " ✓" : "Pago actualizado ✓", "success");
+  }
+
+  // ───────────── Excel ─────────────
+  var cargando;
+  function libreria() {
+    if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+    if (!cargando) cargando = new Promise(function (ok, mal) {
+      var s = document.createElement("script");
+      s.src = EXCELJS;
+      s.onload = function () { ok(window.ExcelJS); };
+      s.onerror = function () { cargando = null; s.remove(); mal(new Error("no se pudo cargar el generador de Excel. Revisa tu conexión")); };
+      document.head.appendChild(s);
+    });
+    return cargando;
+  }
+
+  var DINERO = '"$"#,##0.00;[Red]-"$"#,##0.00', ROSA = "FFC71E5F";
+  function fechaXls(f) { var p = f.split("-").map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); }
+  function cabecera(fila) {
+    fila.eachCell(function (c) {
+      c.font = { name: "Calibri", bold: true, color: { argb: "FFFFFFFF" } };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: ROSA } };
+      c.alignment = { vertical: "middle", wrapText: true };
+    });
+    fila.height = 22;
+  }
+  function titulo(ws, texto, sub) {
+    ws.getCell("A1").value = texto; ws.getCell("A1").font = { name: "Calibri", bold: true, size: 16 };
+    ws.getCell("A2").value = sub; ws.getCell("A2").font = { name: "Calibri", color: { argb: "FF666666" } };
+  }
+
+  function libro(XL, lista, per) {
+    var wb = new XL.Workbook();
+    wb.creator = "Jans Photograph"; wb.created = new Date();
+    wb.calcProperties.fullCalcOnLoad = true;
+    var rs = wb.addWorksheet("Resumen"), ws = wb.addWorksheet("Ingresos", { views: [{ state: "frozen", ySplit: 4 }] });
+    var h = hoy().split("-").reverse().join("/");
+
+    // Hoja de detalle
+    titulo(ws, "Ingresos — " + per.titulo, "Jans Photograph · un renglón por pago recibido · generado el " + h);
+    var cols = [["Fecha de pago", 13], ["Concepto", 18], ["Origen", 12], ["N.º", 12], ["Factura", 10], ["Cliente", 26], ["Cédula / RUC", 16], ["Plan", 34], ["Método", 15], ["Monto", 13], ["Total de la venta", 14], ["Saldo a la fecha del reporte", 16], ["Estado", 13], ["Fecha por confirmar", 13]];
+    cols.forEach(function (c, i) { ws.getColumn(i + 1).width = c[1]; });
+    ws.getColumn(13).alignment = { indent: 1 };
+    ws.getRow(4).values = cols.map(function (c) { return c[0]; });
+    cabecera(ws.getRow(4)); ws.getRow(4).height = 32;
+    ["J", "K", "L"].forEach(function (c) { ws.getCell(c + 4).alignment = { horizontal: "right", vertical: "middle", wrapText: true }; });
+    lista.forEach(function (m, i) {
+      ws.getRow(5 + i).values = [fechaXls(m.fecha), m.concepto, m.origen, m.numero, m.factura ? String(m.factura) : "", m.cliente, String(m.cedula), m.plan, m.metodo || "Sin especificar", m.monto, m.total, m.saldo, m.estado, m.estimada ? "Sí" : ""];
+    });
+    var fin = 4 + lista.length;
+    for (var f = 5; f <= fin; f++) {
+      ws.getCell("A" + f).numFmt = "dd/mm/yyyy"; ws.getCell("A" + f).alignment = { horizontal: "left" };
+      ["J", "K", "L"].forEach(function (c) { ws.getCell(c + f).numFmt = DINERO; });
+    }
+    ws.autoFilter = "A4:N" + fin;
+    // Fuera de la tabla, para que filtrar no la oculte; suma solo lo visible
+    ws.getCell("I2").value = "Total"; ws.getCell("I2").font = { name: "Calibri", bold: true }; ws.getCell("I2").alignment = { horizontal: "right" };
+    ws.getCell("J2").value = { formula: "SUBTOTAL(109,J5:J" + fin + ")", result: suma(lista) };
+    ws.getCell("J2").numFmt = DINERO; ws.getCell("J2").font = { name: "Calibri", bold: true };
+    ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "4:4" };
+
+    // Hoja de resumen: todo con fórmulas sobre el detalle
+    titulo(rs, "Resumen de ingresos — " + per.titulo, "Jans Photograph · según la fecha en que se recibió cada pago · generado el " + h);
+    [30, 14, 16].forEach(function (w, i) { rs.getColumn(i + 1).width = w; });
+    var R = function (c) { return "Ingresos!$" + c + "$5:$" + c + "$" + fin; }, y = 4;
+    function seccion(nombre, filas, conTotal) {
+      rs.getRow(y).values = [nombre, "Movimientos", "Total"]; cabecera(rs.getRow(y));
+      ["B", "C"].forEach(function (c) { rs.getCell(c + y).alignment = { horizontal: "right", vertical: "middle" }; }); y++;
+      var ini = y;
+      filas.forEach(function (x) {
+        rs.getCell("A" + y).value = x.nombre;
+        rs.getCell("B" + y).value = { formula: "COUNTIFS(" + x.crit(y) + ")", result: x.lista.length };
+        rs.getCell("C" + y).value = { formula: "SUMIFS(" + R("J") + "," + x.crit(y) + ")", result: suma(x.lista) };
+        rs.getCell("C" + y).numFmt = DINERO; y++;
+      });
+      if (conTotal) {
+        var todos = [].concat.apply([], filas.map(function (x) { return x.lista; }));
+        rs.getCell("A" + y).value = "Total";
+        rs.getCell("B" + y).value = { formula: "SUM(B" + ini + ":B" + (y - 1) + ")", result: todos.length };
+        rs.getCell("C" + y).value = { formula: "SUM(C" + ini + ":C" + (y - 1) + ")", result: suma(todos) };
+        rs.getCell("C" + y).numFmt = DINERO;
+        ["A", "B", "C"].forEach(function (c) { rs.getCell(c + y).font = { name: "Calibri", bold: true }; rs.getCell(c + y).border = { top: { style: "thin" } }; });
+        y++;
+      }
+      y++;
+    }
+    function grupos(campo, col) {
+      var vals = Array.from(new Set(lista.map(function (m) { return m[campo] || "Sin especificar"; })));
+      return vals.map(function (v) {
+        return { nombre: v, lista: lista.filter(function (m) { return (m[campo] || "Sin especificar") === v; }), crit: function (fila) { return R(col) + ",$A" + fila; } };
+      }).sort(function (a, b) { return suma(b.lista) - suma(a.lista); });
+    }
+    if (per.anual) seccion("Por mes", MESES.map(function (n, i) {
+      return { nombre: n, lista: lista.filter(function (m) { return +m.fecha.slice(5, 7) === i + 1; }), crit: function () { return R("A") + ',">="&DATE(' + per.anio + "," + (i + 1) + ",1)," + R("A") + ',"<"&DATE(' + per.anio + "," + (i + 2) + ",1)"; } };
+    }), true);
+    seccion("Por método de pago", grupos("metodo", "I"), true);
+    seccion("Por concepto", grupos("concepto", "B"), true);
+    seccion("Por origen", grupos("origen", "C"), true);
+    var est = lista.filter(function (m) { return m.estimada; }).length;
+    if (est) { rs.getCell("A" + y).value = est + (est === 1 ? " pago tiene" : " pagos tienen") + " fecha estimada: revísala en la columna «Fecha por confirmar»."; rs.getCell("A" + y).font = { name: "Calibri", italic: true, color: { argb: "FFB45309" } }; }
+    rs.pageSetup = { fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+    return wb;
+  }
+
+  async function descargar() {
+    var btn = box.querySelector("#contExcel"), per = elegido(), lista = movs.slice(), texto = btn.textContent;
+    btn.disabled = true; btn.textContent = "Creando Excel…";
+    try {
+      var datos = await libro(await libreria(), lista, per).xlsx.writeBuffer();
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([datos], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      a.download = per.archivo + ".xlsx";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+      aviso("Excel descargado ✓", "success");
+    } catch (e) {
+      console.error("contabilidad excel:", e);
+      aviso("No se pudo crear el Excel: " + (e.message || "error desconocido"), "error");
+    }
+    btn.disabled = false; btn.textContent = texto;
+  }
+
+  window.JansContabilidad = {
+    init: function (op) {
+      sb = op.sb; box = op.contenedor; aviso = op.aviso || function () {};
+      if (!box) return;
+      var h = hoy().split("-").map(Number), anios = [];
+      for (var a = h[0]; a >= 2024; a--) anios.push(a);
+      box.innerHTML = '<style>#contabilidad .cont-filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}#contabilidad select,#contabilidad input[type=date]{background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font-family:var(--font);font-size:.82rem;padding:7px 10px;color-scheme:dark}' +
+        "#contabilidad .cont-datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}#contabilidad .cont-dato{background:var(--dark);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:3px}#contabilidad .cont-dato span,#contabilidad .cont-dato small,#contabilidad .cont-nota,#contabilidad .cont-sub{color:var(--gray-l);font-size:.76rem}#contabilidad .cont-dato strong{font-size:1.25rem}" +
+        "#contabilidad .cont-aviso{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);border-radius:10px;padding:10px 14px;font-size:.82rem;margin-bottom:14px;line-height:1.5}#contabilidad .cont-est input[type=date]{border-color:#f59e0b}</style>" +
+        '<div class="cont-filtros"><select id="contMes" aria-label="Mes"><option value="0">Todo el año</option>' + MESES.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === h[1] ? " selected" : "") + ">" + m + "</option>"; }).join("") + '</select><select id="contAnio" aria-label="Año">' + anios.map(function (x) { return "<option>" + x + "</option>"; }).join("") +
+        '</select><button type="button" class="btn btn-sm btn-pink" id="contExcel" disabled>⬇ Excel del mes</button></div><div id="contCuerpo"></div>';
+      box.querySelector("#contMes").addEventListener("change", refrescar);
+      box.querySelector("#contAnio").addEventListener("change", refrescar);
+      box.querySelector("#contExcel").addEventListener("click", descargar);
+      var cuerpo = box.querySelector("#contCuerpo");
+      cuerpo.addEventListener("change", function (e) {
+        var tr = e.target.closest("tr[data-id]"); if (!tr) return;
+        var id = +tr.dataset.id;
+        if (e.target.type === "date") {
+          // Mientras se escribe el año, el campo pasa por valores a medias
+          if (!/^20\d{2}-/.test(e.target.value)) return;
+          if (e.target.value > hoy()) { aviso("La fecha de pago no puede ser futura", "error"); pintar(); return; }
+          corregir(id, { fecha: e.target.value, estimada: false });
+        } else corregir(id, { metodo: e.target.value });
+      });
+      cuerpo.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-ok]"); if (b) corregir(+b.closest("tr").dataset.id, { estimada: false });
+      });
+      refrescar();
+    }
+  };
+})();

@@ -21,7 +21,8 @@
 <script src="../../js/admin-guard.js"></script>
 <script src="../../js/jans-cms.js"></script>
 <script src="../../js/jans-pager.js"></script>
-<script src="../../js/jans-pdf.js?v=2"></script>
+<script src="../../js/jans-pdf.js?v=3"></script>
+<script src="../../js/jans-insumos.js"></script>
 <header class="topbar">
 <div style="display:flex;align-items:center;gap:12px">
 <a href="../master.html" style="display:flex;align-items:center;gap:8px;text-decoration:none">
@@ -622,14 +623,35 @@ function renderProcesoOptionsHtml(current) {
   return html;
 }
 
+const PROCESO_ENTREGADO = "Entregado";
+
 async function updateResProceso(id, value) {
-  const idx = allReservas.findIndex(x => x.id === id);
-  if (idx < 0) return;
-  allReservas[idx].proceso = value;
+  const r = allReservas.find(x => x.id === id);
+  if (!r) return;
+  const antes = r.proceso;
+  r.proceso = value;
   localStorage.setItem("jans_reservas", JSON.stringify(allReservas));
-  pushReservaToSupabase(allReservas[idx]);
   renderReservasTable();
-  showToast("Proceso actualizado ✓");
+  await pushReservaToSupabase(r);
+  if (value === PROCESO_ENTREGADO && antes !== value) avisarInsumos(await JansInsumos.entregar(sbClient, datosInsumos(r)), "Entregado ✓");
+  else if (antes === PROCESO_ENTREGADO && value !== antes) avisarInsumos(await JansInsumos.devolver(sbClient, datosInsumos(r)), "Proceso actualizado ✓");
+  else showToast("Proceso actualizado ✓");
+}
+
+function datosInsumos(r) {
+  return { origen: "reserva", id: r.id, detalle: [ r.numero, r.nombre ].filter(Boolean).join(" - "), plan: r.plan, planId: r.planId, extras: r.extras };
+}
+
+function avisarInsumos(res, base) {
+  showToast([ base, res.texto ].filter(Boolean).join(" "), res.ok ? "success" : "error");
+  if (res.aviso) setTimeout(() => alert("Inventario\n\n" + res.aviso), 50);
+}
+
+/** Si ya estaba entregada y cambian el plan o los extras, ajusta lo descontado. */
+async function ajustarInsumos(r) {
+  if (!r || r.proceso !== PROCESO_ENTREGADO) return;
+  const res = await JansInsumos.entregar(sbClient, { ...datosInsumos(r), soloSiExiste: true });
+  if (res.texto || res.aviso) avisarInsumos(res, "Inventario:");
 }
 
 function openProcesoOptionsModal() {
@@ -1243,6 +1265,7 @@ function saveEditReserva() {
   closeModal("editReservaModal");
   renderReservasTable();
   showToast("Reserva actualizada ✓");
+  ajustarInsumos(allReservas[idx]);
 }
 
 async function deleteReserva(id) {
@@ -1552,6 +1575,7 @@ async function saveResExtraEdit(id, idx) {
   refreshResFinancialBlock(id);
   renderReservasTable();
   await pushReservaToSupabase(allReservas[rIdx]);
+  ajustarInsumos(allReservas[rIdx]);
   showToast("Actualizado ✓");
 }
 
@@ -1642,6 +1666,7 @@ async function addResExtra(id) {
   renderReservasTable();
   await pushReservaToSupabase(allReservas[idx]);
   showToast(`${nombre} añadido ✓`);
+  ajustarInsumos(allReservas[idx]);
 }
 
 async function addResExtraCustom(id) {
@@ -1671,6 +1696,7 @@ async function addResExtraCustom(id) {
   renderReservasTable();
   await pushReservaToSupabase(allReservas[idx]);
   showToast("Artefacto añadido ✓");
+  ajustarInsumos(allReservas[idx]);
 }
 
 async function removeResExtra(id, extraIdx) {
@@ -1683,6 +1709,7 @@ async function removeResExtra(id, extraIdx) {
   renderReservasTable();
   await pushReservaToSupabase(allReservas[idx]);
   showToast("Servicio eliminado", "error");
+  ajustarInsumos(allReservas[idx]);
 }
 
 function renderResFinancialSummary(total, abono, cancelado, pend, prog) {

@@ -27,6 +27,22 @@ hamburger?.addEventListener('click', () => {
 navOverlay?.addEventListener('click', closeNav);
 document.querySelectorAll('.nav-drawer a').forEach(a => a.addEventListener('click', closeNav));
 
+// ── Título del menú: 5 toques seguidos (en menos de 3 segundos) ──
+(function () {
+  const titulo = document.querySelector('.nav-drawer-title');
+  const yo = document.currentScript;
+  if (!titulo || !yo) return;
+  const destino = new URL('../pages/auth/auth.html', yo.src).href;
+  let toques = [];
+  titulo.style.userSelect = titulo.style.webkitUserSelect = 'none';
+  titulo.style.touchAction = 'manipulation';
+  titulo.addEventListener('click', () => {
+    const ahora = Date.now();
+    toques = toques.filter(t => ahora - t < 3000).concat(ahora);
+    if (toques.length >= 5) { toques = []; window.location.href = destino; }
+  });
+})();
+
 // ── Slider — Ping-pong (1→2→3→...→N→...→2→1→2…) ──
 // Reescrito para soportar cualquier cantidad de slides (antes estaba fijo a 5).
 // initSlider() es reutilizable: index.html la llama cada vez que renderiza

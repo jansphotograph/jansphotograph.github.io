@@ -19,6 +19,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../../js/admin-guard.js"></script>
 <script src="../../js/jans-cms.js"></script>
+<script src="../../js/jans-pager.js"></script>
 <header class="topbar">
 <div style="display:flex;align-items:center;gap:12px">
 <a href="../master.html" style="display:flex;align-items:center;gap:8px;text-decoration:none">
@@ -239,7 +240,7 @@ document.addEventListener("DOMContentLoaded", () => {
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>#</th><th>Cliente</th><th>Tipo</th><th>Plan</th><th>Fecha</th><th>Hora</th><th>Total</th><th></th></tr></thead>
+              <thead><tr><th>#</th><th>Cliente</th><th>Tipo</th><th>Plan</th><th>Sesión</th><th>Hora</th><th>Total</th><th>Recibida</th><th></th></tr></thead>
               <tbody id="dashPendingTable"></tbody>
             </table>
           </div>
@@ -253,8 +254,8 @@ document.addEventListener("DOMContentLoaded", () => {
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Cliente</th><th>Plan</th><th>Total</th><th>Estado</th><th>Fecha</th></tr></thead>
-              <tbody id="dashRecentTable"><tr><td colspan="5" style="color:var(--gray);text-align:center;padding:24px">Sin reservas aún</td></tr></tbody>
+              <thead><tr><th>Cliente</th><th>Plan</th><th>Total</th><th>Estado</th><th>Sesión</th><th>Recibida</th><th></th></tr></thead>
+              <tbody id="dashRecentTable"><tr><td colspan="7" style="color:var(--gray);text-align:center;padding:24px">Sin reservas aún</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -267,8 +268,8 @@ document.addEventListener("DOMContentLoaded", () => {
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Cliente</th><th>Tipo</th><th>Total</th><th>Estado</th><th>Fecha</th></tr></thead>
-              <tbody id="dashRecentQuotes"><tr><td colspan="5" style="color:var(--gray);text-align:center;padding:24px">Sin cotizaciones aún</td></tr></tbody>
+              <thead><tr><th>Cliente</th><th>Tipo</th><th>Total</th><th>Estado</th><th>Sesión</th><th>Creada</th><th></th></tr></thead>
+              <tbody id="dashRecentQuotes"><tr><td colspan="7" style="color:var(--gray);text-align:center;padding:24px">Sin cotizaciones aún</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -446,13 +447,30 @@ function resStatusLabel(s) {
   }[s] || s;
 }
 
-function goToReservaInTable(id) {
-  const filterStatus = document.getElementById("filterResStatus");
-  const filterMonth = document.getElementById("filterResMonth");
-  if (filterStatus) filterStatus.value = "";
-  if (filterMonth) filterMonth.value = "";
-  switchView("reservas", document.querySelector(".sidebar-item[onclick*='reservas']"));
-  setTimeout(() => renderReservasTable(id), 80);
+/** Momento en que se creó, igual que ordenan las tablas de Reservas y Cotizaciones. */
+function creadoTs(x) {
+  const n = parseInt(String(x.numero || "").replace(/\D/g, ""), 10) || 0;
+  return JansPager.createdTs(x) || n;
+}
+
+/** Copia de la lista, de la más reciente a la más antigua. */
+function recientesPrimero(lista) {
+  return [ ...lista ].sort((a, b) => creadoTs(b) - creadoTs(a));
+}
+
+function creadoTexto(x) {
+  const ts = JansPager.createdTs(x);
+  return ts ? new Date(ts).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Panama" }) : x.createdAt || "—";
+}
+
+/** Abre el detalle completo en su página. */
+function botonVer(tipo, id) {
+  const url = (tipo === "res" ? "master-reservas.html?highlight=" : "master-cotizaciones.html?section=quotes&highlight=") + encodeURIComponent(id);
+  return `<a class="btn btn-sm btn-pink" href="${escapeHtml(url)}">Ver</a>`;
+}
+
+function tipoCotizacion(q) {
+  return q.tipo === "evento" || /^Cobertura de Evento/.test(q.plan || "") ? "Evento" : "Foto";
 }
 
 function updateDashboard() {
@@ -509,30 +527,32 @@ function updateDashboard() {
     fecha: r.fechaLabel || r.fecha || "—",
     hora: r.hora || "—",
     total: resTotal(r),
-    isReserva: true,
-    id: r.id
+    creada: creadoTexto(r),
+    orden: creadoTs(r),
+    ver: botonVer("res", r.id)
   })), ...pendingQ.map(q => ({
     numero: q.numero || "—",
     cliente: q.clientName,
-    tipo: q.tipo === "evento" ? "Evento" : "Foto",
+    tipo: tipoCotizacion(q),
     plan: q.plan || "—",
     fecha: q.sessionDate || "—",
     hora: q.sessionTime || "—",
     total: parseFloat(q.total) || 0,
-    isReserva: false,
-    id: q.id
-  })) ];
+    creada: creadoTexto(q),
+    orden: creadoTs(q),
+    ver: botonVer("quote", q.id)
+  })) ].sort((a, b) => b.orden - a.orden);
   const pendingCard = el("dashPendingCard"), pendingTable = el("dashPendingTable");
   if (allPending.length > 0) {
     if (pendingCard) pendingCard.style.display = "";
-    if (pendingTable) pendingTable.innerHTML = allPending.map(item => `<tr>\n      <td><span style="font-family:monospace;font-size:0.78rem;color:var(--pink-l);font-weight:700">${escapeHtml(item.numero)}</span></td>\n      <td style="font-weight:600">${escapeHtml(item.cliente)}</td>\n      <td><span class="badge-status status-pending" style="font-size:0.72rem">${escapeHtml(item.tipo)}</span></td>\n      <td>${escapeHtml(item.plan)}</td><td>${escapeHtml(item.fecha)}</td><td>${escapeHtml(item.hora)}</td>\n      <td style="font-weight:700">$${item.total.toFixed(2)}</td>\n      <td><button class="btn btn-sm btn-pink" onclick="${item.isReserva ? `goToReservaInTable('${item.id}')` : `switchView('quotes',document.querySelector('.sidebar-item[onclick*=\\'quotes\\']'));setTimeout(()=>viewQuote('${item.id}'),300)`}">Ver</button></td>\n    </tr>`).join("");
+    if (pendingTable) pendingTable.innerHTML = allPending.map(item => `<tr>\n      <td><span style="font-family:monospace;font-size:0.78rem;color:var(--pink-l);font-weight:700">${escapeHtml(item.numero)}</span></td>\n      <td style="font-weight:600">${escapeHtml(item.cliente)}</td>\n      <td><span class="badge-status status-pending" style="font-size:0.72rem">${escapeHtml(item.tipo)}</span></td>\n      <td>${escapeHtml(item.plan)}</td><td>${escapeHtml(item.fecha)}</td><td>${escapeHtml(item.hora)}</td>\n      <td style="font-weight:700">$${item.total.toFixed(2)}</td>\n      <td>${escapeHtml(item.creada)}</td>\n      <td>${item.ver}</td>\n    </tr>`).join("");
   } else {
     if (pendingCard) pendingCard.style.display = "none";
   }
   const dashRecent = el("dashRecentTable");
-  if (dashRecent) dashRecent.innerHTML = activeRes.length ? activeRes.slice(-6).reverse().map(r => `<tr><td>${escapeHtml(r.nombre)}</td><td>${escapeHtml(r.plan || "—")}</td><td>$${resTotal(r).toFixed(2)}</td><td><span class="badge-status ${resStatusClass(r.status)}">${resStatusLabel(r.status)}</span></td><td>${escapeHtml(r.fechaLabel || r.fecha || "—")}</td></tr>`).join("") : '<tr><td colspan="5" style="color:var(--gray);text-align:center;padding:24px">Sin reservas aún</td></tr>';
+  if (dashRecent) dashRecent.innerHTML = activeRes.length ? recientesPrimero(activeRes).slice(0, 6).map(r => `<tr><td>${escapeHtml(r.nombre)}</td><td>${escapeHtml(r.plan || "—")}</td><td>$${resTotal(r).toFixed(2)}</td><td><span class="badge-status ${resStatusClass(r.status)}">${resStatusLabel(r.status)}</span></td><td>${escapeHtml(r.fechaLabel || r.fecha || "—")}</td><td>${escapeHtml(creadoTexto(r))}</td><td>${botonVer("res", r.id)}</td></tr>`).join("") : '<tr><td colspan="7" style="color:var(--gray);text-align:center;padding:24px">Sin reservas aún</td></tr>';
   const dashQ = el("dashRecentQuotes");
-  if (dashQ) dashQ.innerHTML = activeQ.length ? activeQ.slice(-6).reverse().map(q => `<tr><td style="font-weight:600">${escapeHtml(q.clientName)}</td><td>${q.tipo === "evento" ? "Evento" : "Foto"}</td><td style="font-weight:700">$${(parseFloat(q.total) || 0).toFixed(2)}</td><td><span class="badge-status ${statusClassQ(q.status)}">${statusLabel(q.status)}</span></td><td>${escapeHtml(q.sessionDate || "—")}</td></tr>`).join("") : '<tr><td colspan="5" style="color:var(--gray);text-align:center;padding:24px">Sin cotizaciones aún</td></tr>';
+  if (dashQ) dashQ.innerHTML = activeQ.length ? recientesPrimero(activeQ).slice(0, 6).map(q => `<tr><td style="font-weight:600">${escapeHtml(q.clientName)}</td><td>${tipoCotizacion(q)}</td><td style="font-weight:700">$${(parseFloat(q.total) || 0).toFixed(2)}</td><td><span class="badge-status ${statusClassQ(q.status)}">${statusLabel(q.status)}</span></td><td>${escapeHtml(q.sessionDate || "—")}</td><td>${escapeHtml(creadoTexto(q))}</td><td>${botonVer("quote", q.id)}</td></tr>`).join("") : '<tr><td colspan="7" style="color:var(--gray);text-align:center;padding:24px">Sin cotizaciones aún</td></tr>';
 }
 
 async function fetchDashboardData() {
@@ -568,10 +588,13 @@ async function fetchDashboardData() {
             costoTransporte: parseFloat(remote.costo_transporte) || 0,
             personasAdicionales: remote.personas_adicionales || remote.personasAdicionales || 0,
             costoPersonas: parseFloat(remote.costo_personas || remote.costoPersonas) || 0,
-            numero: remote.numero || loc.numero || null
+            numero: remote.numero || loc.numero || null,
+            createdIso: remote.created_at || loc.createdIso || "",
+            createdAt: remote.createdAt || loc.createdAt || ""
           }));
         });
-        const merged = Array.from(byId.values());
+        // Solo lo que existe en Supabase: una reserva eliminada en otro equipo no debe seguir aquí
+        const merged = Array.from(byId.values()).filter(r => remoteIds.has(r.id));
         localStorage.setItem("jans_reservas", JSON.stringify(merged));
         allReservas = merged;
       }
@@ -606,6 +629,8 @@ async function fetchDashboardData() {
           abono: parseFloat(r.abono) || 0,
           pagado: parseFloat(r.pagado) || 0,
           notes: r.notes || "",
+          facturaNumero: r.factura_numero || "",
+          createdIso: r.created_at || "",
           status: r.status,
           createdAt: function(iso) {
             if (!iso) return "";
@@ -619,7 +644,9 @@ async function fetchDashboardData() {
           local = JSON.parse(localStorage.getItem("jans_quotes") || "[]");
         } catch (e) {}
         const ids = new Set(mapped.map(q => q.id));
-        state.quotes = [ ...mapped, ...local.filter(q => !ids.has(q.id)) ];
+        // Se conservan los campos que esta página no usa (método de pago, proceso, factura…)
+        const previos = new Map(local.map(q => [ q.id, q ]));
+        state.quotes = [ ...mapped.map(q => ({ ...previos.get(q.id), ...q, facturaNumero: q.facturaNumero || previos.get(q.id)?.facturaNumero || "" })), ...local.filter(q => !ids.has(q.id)) ];
         localStorage.setItem("jans_quotes", JSON.stringify(state.quotes));
       }
     } catch (e) {

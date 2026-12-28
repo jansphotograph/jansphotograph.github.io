@@ -128,11 +128,32 @@
     });
   }
 
+  // Páginas con archivo propio: el nombre y el subtítulo editados en Gestionar Categorías mandan
+  // sobre el texto del archivo. categoria.html (con #catTitle) ya lo hace por su cuenta.
+  async function initTitulo(slug) {
+    var h1 = document.querySelector(".page-hero h1");
+    if (!h1 || h1.id === "catTitle") return;
+    try {
+      var c = (await P.table("categorias?select=nombre,icono,subtitulo,oculta&slug=eq." + encodeURIComponent(slug)))[0];
+      if (!c) return;
+      if (c.oculta) { location.replace("../../../404.html"); return; }
+      var antes = h1.textContent.trim(), conIcono = /^\p{Extended_Pictographic}/u.test(antes);
+      if (c.nombre) {
+        var nuevo = ((conIcono && c.icono ? c.icono + " " : "") + c.nombre).trim();
+        if (nuevo !== antes) h1.textContent = nuevo;
+        if (antes.indexOf(c.nombre) < 0) document.title = "Fotografía de " + c.nombre + " en Panamá | Jans Photograph";
+      }
+      var sub = document.querySelector(".page-hero p");
+      if (sub && c.subtitulo) sub.textContent = c.subtitulo;
+    } catch (e) {}
+  }
+
   window.JansCategoria = {
     planCard: planCard,
     init: function (o) {
       var slug = String(o.slug || "").toLowerCase().replace(/[^a-z0-9-]/g, "");
       if (!slug) return;
+      initTitulo(slug);
       initGallery(slug);
       initPlans(slug);
       initFaqs();
