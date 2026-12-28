@@ -131,7 +131,7 @@
 
       /**
        * Tabla de conceptos con totales.
-       * items: [[descripcion, precio, negrita]] · totals: [{label, value, color, bold}]
+       * items: [[descripcion, precio, negrita]] o {header: "TÍTULO"}; un precio de texto ("Gratis") se imprime tal cual · totals: [{label, value, color, bold}]
        * highlight: {label, value} → barra rosa de total.
        */
       table: function (t) {
@@ -156,16 +156,25 @@
           doc.roundedRect(x0, segTop, inner, bottom - segTop, 1.5, 1.5, "S");
         }
         (t.items || []).forEach(function (it) {
+          if (it.header) {
+            // el título nunca queda solo al final de la hoja
+            if (y + 10 > BOTTOM) { closeBox(y - 2); newPage(); segTop = y - 4; }
+            y += 1.6;
+            font(7, "bold", [140, 140, 140]);
+            doc.text(String(it.header), x0 + 4, y);
+            y += 4.4;
+            return;
+          }
           font(8.5, it[2] ? "bold" : "normal", [30, 30, 30]);
           var lines = doc.splitTextToSize(String(it[0] || "—"), descW);
           var h = lines.length * rowLH + 1.1;
           if (y + h > BOTTOM) { closeBox(y - 2); newPage(); segTop = y - 4; }
           font(8.5, it[2] ? "bold" : "normal", [30, 30, 30]);
           doc.text(lines, x0 + 4, y);
-          doc.text(money(it[1]), x1 - 4, y, { align: "right" });
+          doc.text(typeof it[1] === "string" && isNaN(it[1]) ? it[1] : money(it[1]), x1 - 4, y, { align: "right" });
           y += h;
         });
-        var totH = (t.totals || []).length * 4.6 + (t.highlight ? 10 : 0) + 4;
+        var totH = (t.totals || []).length * 4.6 + (t.highlight ? 11.5 : 0) + 4;
         if (y + totH > BOTTOM) { closeBox(y - 2); newPage(); segTop = y - 4; }
         doc.setDrawColor(225, 225, 225); doc.setLineWidth(0.2);
         doc.line(x0 + 4, y - 1.6, x1 - 4, y - 1.6);
@@ -179,7 +188,7 @@
           y += r.big ? 5.2 : 4.6;
         });
         if (t.highlight) {
-          y += 0.5;
+          y += 2;
           doc.setFillColor(PINK[0], PINK[1], PINK[2]);
           doc.roundedRect(x0 + 3, y - 4.3, inner - 6, 7.6, 1.5, 1.5, "F");
           font(10, "bold", [255, 255, 255]);
@@ -247,7 +256,7 @@
 
       stubHeight: function (s) {
         var rows = Math.max((s.left || []).length, (s.right || []).length);
-        return 7 + 4.2 + rows * 4.4 + 1.5 + 9 + 6;
+        return 7 + 4.2 + rows * 4.4 + 1.5 + (s.highlight ? 9.5 : 0) + 9 + 6;
       },
 
       /**
@@ -275,6 +284,14 @@
         doc.text(String(s.title || "CONSTANCIA"), M + 2, y);
         y += 4.2;
         api.twoCols(s.left || [], s.right || [], { labelW: 20 });
+        if (s.highlight) {
+          doc.setFillColor(PINK[0], PINK[1], PINK[2]);
+          doc.roundedRect(M, y - 2.5, W - M * 2, 7.6, 1.5, 1.5, "F");
+          font(10, "bold", [255, 255, 255]);
+          doc.text(String(s.highlight.label), M + 4, y + 2.6);
+          doc.text(String(s.highlight.value), W - M - 4, y + 2.6, { align: "right" });
+          y += 9.5;
+        }
         if (s.signature !== false) {
           y += 3;
           doc.setDrawColor(170, 170, 170); doc.setLineWidth(0.3);

@@ -537,3 +537,34 @@ tbody tr:hover td { background: rgba(255,255,255,0.02); }
   cursor: pointer; font-size: 1rem; transition: all 0.15s;
 }
 .cal-nav-btn:hover { border-color: var(--pink); color: var(--pink-l); }
+
+/* Detalle del día y avisos */
+.ev-postponed { background: rgba(139,92,246,0.2); color: #c4b5fd; }
+.ev-cancelled { background: rgba(239,68,68,0.12); color: #fca5a5; text-decoration: line-through; }
+.cal-day-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px;
+  background: var(--dark); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 14px; color: var(--white); font-family: var(--font); text-align: left; cursor: pointer;
+}
+.cal-day-item:hover { border-color: rgba(233,30,140,0.35); }
+.cal-day-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+.cal-day-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cal-day-txt strong { font-size: 0.9rem; overflow-wrap: anywhere; }
+.cal-day-txt small { font-size: 0.76rem; color: var(--gray-l); overflow-wrap: anywhere; }
+.cal-day-tipo { font-size: 0.7rem; font-weight: 700; color: var(--gray-l); flex-shrink: 0; }
+.cal-aviso {
+  background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.35); border-radius: 10px;
+  padding: 12px 16px; margin-bottom: 14px; font-size: 0.84rem; line-height: 1.5;
+}
+.cal-aviso ul { margin: 6px 0 10px 18px; color: var(--gray-l); }
+.cal-aviso-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Móvil y tabletas: tocar cualquier parte del día abre su detalle */
+@media (max-width: 1024px), (pointer: coarse) {
+  .cal-day .ev-pill, .cal-day .cal-event-tag { pointer-events: none; }
+}
+@media (max-width: 640px) {
+  .cal-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+  .cal-day { padding: 4px 3px; min-height: 62px; }
+  .cal-day .ev-pill, .cal-day .cal-event-tag { font-size: 0.55rem; padding: 1px 3px; text-overflow: clip; }
+}

@@ -21,7 +21,7 @@
 <script src="../../js/admin-guard.js"></script>
 <script src="../../js/jans-cms.js"></script>
 <script src="../../js/jans-pager.js"></script>
-<script src="../../js/jans-pdf.js"></script>
+<script src="../../js/jans-pdf.js?v=2"></script>
 <header class="topbar">
 <div style="display:flex;align-items:center;gap:12px">
 <a href="../master.html" style="display:flex;align-items:center;gap:8px;text-decoration:none">
@@ -1392,6 +1392,10 @@ async function generateInvoicePDF(id) {
     ],
     highlight: { label: "TOTAL FACTURADO", value: P.money(total) }
   });
+  // Todo lo cobrado aparte del plan: servicios, planes añadidos, personas, exterior y transporte
+  const adicionales = total - resTotal({ ...r, extras: [], costoPersonas: 0, costoExterior: 0, costoTransporte: 0 });
+  const stubRight = [ [ "Cliente:", r.nombre ], [ "Plan:", r.plan || "—" ] ];
+  if (adicionales > 0) stubRight.push([ "Adicionales:", "+" + P.money(adicionales) ]);
   P.invoiceClose({
     seal: "Factura que no presente sello es nula",
     thanksTitle: "Gracias por confiar en nosotros",
@@ -1399,7 +1403,8 @@ async function generateInvoicePDF(id) {
     stub: {
       title: "CONSTANCIA DE FACTURACIÓN",
       left: [ [ "Factura:", "#" + facturaNum ], [ "Origen:", r.numero || "—" ] ],
-      right: [ [ "Cliente:", r.nombre ], [ "Plan:", r.plan || "—" ] ]
+      right: stubRight,
+      highlight: { label: "TOTAL FACTURADO", value: P.money(total) }
     }
   });
   P.save(`Factura_${facturaNum}_${String(r.nombre || "cliente").replace(/\s/g, "_")}.pdf`, "Gracias por confiar en nosotros", pdfCompanyFooterLine(company));
@@ -1550,18 +1555,67 @@ async function saveResExtraEdit(id, idx) {
   showToast("Actualizado ✓");
 }
 
+// Planes públicos y categorías para "Añadir del catálogo".
+// Se guardan solo en memoria: resPlanPrice() lee "jans_planes" y no debe cambiar totales existentes.
+let catalogoPlanes = null;
+
+let catalogoCategorias = null;
+
+function leerLista(clave) {
+  try {
+    const v = JSON.parse(localStorage.getItem(clave) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+async function loadCatalogoPlanes() {
+  if (!sbClient) return;
+  try {
+    const [planes, cats] = await Promise.all([
+      sbClient.from("planes_publicos").select("*").order("orden", { ascending: true }),
+      sbClient.from("categorias").select("*").order("orden", { ascending: true })
+    ]);
+    if (!planes.error && planes.data) catalogoPlanes = planes.data;
+    if (!cats.error && cats.data) catalogoCategorias = cats.data;
+  } catch (e) {
+    console.warn("loadCatalogoPlanes:", e);
+  }
+  const sel = document.getElementById("resExtraSelect");
+  if (sel && !sel.value) sel.innerHTML = renderExtrasOptions();
+}
+
+function getPlanesCatalog() {
+  const planes = catalogoPlanes || leerLista("jans_planes");
+  const cats = catalogoCategorias || leerLista("jans_categorias");
+  const orden = cats.map(c => c.slug);
+  planes.forEach(p => {
+    if (p.categoria && p.categoria !== "todos" && !orden.includes(p.categoria)) orden.push(p.categoria);
+  });
+  orden.push("todos");
+  const nombreCat = slug => slug === "todos" ? "Todas las categorías" : cats.find(c => c.slug === slug)?.nombre || slug;
+  return orden.flatMap(slug => planes.filter(p => (p.categoria || "todos") === slug).map(p => ({
+    // La categoría va en el nombre porque puede haber planes con el mismo nombre en varias
+    nombre: slug === "todos" ? p.nombre : `${p.nombre} (${nombreCat(slug)})`,
+    etiqueta: p.nombre,
+    precio: parseFloat(p.precio) || 0,
+    grupo: "Planes · " + nombreCat(slug)
+  })));
+}
+
 function renderExtrasOptions() {
-  const catalog = getExtrasCatalog();
-  if (!catalog.length) return '<option value="">— Sin servicios configurados —</option>';
+  const catalog = [ ...getPlanesCatalog(), ...getExtrasCatalog().map(s => ({ ...s, grupo: "Servicios · " + s.grupo })) ];
+  if (!catalog.length) return '<option value="">— Sin planes ni servicios configurados —</option>';
   const groups = {};
   catalog.forEach(item => {
     (groups[item.grupo] = groups[item.grupo] || []).push(item);
   });
   let html = '<option value="">— Seleccionar —</option>';
   Object.entries(groups).forEach(([grupo, items]) => {
-    html += `<optgroup label="${grupo}">`;
+    html += `<optgroup label="${escapeHtml(grupo)}">`;
     items.forEach(it => {
-      html += `<option value="${it.nombre}||${it.precio}">${it.nombre} — $${it.precio.toFixed(2)}</option>`;
+      html += `<option value="${escapeHtml(it.nombre)}||${it.precio}">${escapeHtml(it.etiqueta || it.nombre)} — $${it.precio.toFixed(2)}</option>`;
     });
     html += "</optgroup>";
   });
@@ -1571,7 +1625,7 @@ function renderExtrasOptions() {
 async function addResExtra(id) {
   const sel = document.getElementById("resExtraSelect");
   if (!sel || !sel.value) {
-    showToast("Selecciona un servicio primero", "error");
+    showToast("Selecciona un plan o servicio primero", "error");
     return;
   }
   const [nombre, precio] = sel.value.split("||");
@@ -1587,7 +1641,7 @@ async function addResExtra(id) {
   refreshResFinancialBlock(id);
   renderReservasTable();
   await pushReservaToSupabase(allReservas[idx]);
-  showToast("Servicio añadido ✓");
+  showToast(`${nombre} añadido ✓`);
 }
 
 async function addResExtraCustom(id) {
@@ -1789,6 +1843,7 @@ async function sbGetConfig(clave) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  loadCatalogoPlanes();
   await syncReservasFromSupabase();
   loadReservasLocal();
   await backfillReservaNumeros();

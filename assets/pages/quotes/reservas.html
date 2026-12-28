@@ -525,6 +525,58 @@ function showNotas(texto) {
   section.style.display = "block";
 }
 
+// Eventos que bloquean días u horas. Se leen siempre de Supabase, sin copia local, para que un
+// evento eliminado se libere de inmediato. Solo se piden fechas y horas: nunca títulos ni notas.
+async function syncCalendarioFromSupabase() {
+  if (!sbClient) return false;
+  try {
+    const {data: data, error: error} = await sbClient.from("calendario").select("id,fecha,block_type,hora_inicio,hora_fin");
+    if (error || !data) return false;
+    const cal = {};
+    data.forEach(row => {
+      if (!row.fecha) return;
+      (cal[row.fecha] = cal[row.fecha] || []).push({
+        id: row.id,
+        type: "event",
+        blockType: row.block_type || "day",
+        horaInicio: row.hora_inicio != null ? parseInt(row.hora_inicio) : null,
+        horaFin: row.hora_fin != null ? parseInt(row.hora_fin) : null
+      });
+    });
+    calData = cal;
+    return true;
+  } catch (e) {
+    console.warn("sync calendario:", e);
+    return false;
+  }
+}
+
+let _actualizando = null;
+
+function actualizarDisponibilidad() {
+  if (!_actualizando) _actualizando = (async () => {
+    const okCal = await syncCalendarioFromSupabase();
+    await syncAvailabilityFromSupabase();
+    if (!okCal) {
+      const el = document.getElementById("calSync");
+      if (el) {
+        el.className = "cal-sync is-warn";
+        el.textContent = "⚠️ No pudimos verificar la disponibilidad en línea. Te confirmaremos el horario por WhatsApp.";
+      }
+    }
+    // Si la hora elegida se ocupó mientras tanto, se quita la selección
+    if (selectedDate && selectedHour && (isDayBlocked(selectedDate) || getBlockedHours(selectedDate).has(selectedHour))) {
+      selectedHour = null;
+      document.getElementById("rHora").value = "";
+      updateSelectedInfo();
+      updateSubmitBtn();
+    }
+    renderCal();
+    if (selectedDate) renderTimeSlots(selectedDate);
+  })().finally(() => { _actualizando = null; });
+  return _actualizando;
+}
+
 async function syncAvailabilityFromSupabase() {
   const syncEl = document.getElementById("calSync");
   const setSync = (state, text) => {
@@ -571,7 +623,9 @@ async function syncAvailabilityFromSupabase() {
         });
       }
     });
-    reservas = Array.from(byId.values());
+    // Una reserva confirmada que ya no llega fue cancelada o eliminada: deja de bloquear
+    const remotas = new Set(data.map(r => r.id));
+    reservas = Array.from(byId.values()).filter(r => remotas.has(r.id) || r.status !== "confirmed" && r.status !== "completed");
     localStorage.setItem("jans_reservas", JSON.stringify(reservas));
     renderCal();
     if (selectedDate) renderTimeSlots(selectedDate);
@@ -593,47 +647,12 @@ document.addEventListener("DOMContentLoaded", async function() {
   loadTarifasYPlan(p);
   document.getElementById("rFecha").min = toLocalDateStr(new Date);
   try {
-    calData = JSON.parse(localStorage.getItem("jans_calendar") || "{}");
-  } catch (e) {}
-  try {
     reservas = JSON.parse(localStorage.getItem("jans_reservas") || "[]");
   } catch (e) {}
   renderCal();
-  let calendarSyncedFromSupabase = false;
-  if (sbClient) {
-    try {
-      const {data: calRows, error: calErr} = await sbClient.from("calendario").select("*").order("fecha", {
-        ascending: true
-      });
-      if (!calErr && calRows) {
-        const cal = {};
-        calRows.forEach(row => {
-          if (!row.fecha) return;
-          const ev = {
-            id: row.id,
-            type: "event",
-            titulo: row.titulo || "",
-            descripcion: row.notas || "",
-            color: row.color || "pink",
-            blockType: row.block_type || "day",
-            horaInicio: row.hora_inicio != null ? parseInt(row.hora_inicio) : null,
-            horaFin: row.hora_fin != null ? parseInt(row.hora_fin) : null,
-            status: row.status || "evento"
-          };
-          if (!cal[row.fecha]) cal[row.fecha] = [];
-          cal[row.fecha].push(ev);
-        });
-        calData = cal;
-        localStorage.setItem("jans_calendar", JSON.stringify(calData));
-        renderCal();
-        calendarSyncedFromSupabase = true;
-      }
-    } catch (e) {
-      console.warn("sync calendario:", e);
-    }
-  }
-  await syncAvailabilityFromSupabase();
-  setInterval(syncAvailabilityFromSupabase, 6e4);
+  await actualizarDisponibilidad();
+  setInterval(actualizarDisponibilidad, 6e4);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) actualizarDisponibilidad(); });
   try {
     const cached = localStorage.getItem("jans_notas_reservas");
     if (cached) {
@@ -651,26 +670,8 @@ document.addEventListener("DOMContentLoaded", async function() {
       }
     }
   } catch (e) {}
-  window.addEventListener("storage", function(ev) {
-    if (ev.key === "jans_calendar") {
-      try {
-        calData = JSON.parse(ev.newValue || "{}");
-      } catch (ex) {}
-      renderCal();
-    }
-  });
-  if (!calendarSyncedFromSupabase) {
-    try {
-      const ghCal = await JansPub.json("calendar");
-      if (ghCal && typeof ghCal === "object") {
-        if (Object.keys(ghCal).length >= Object.keys(calData).length) {
-          calData = ghCal;
-          localStorage.setItem("jans_calendar", JSON.stringify(calData));
-          renderCal();
-        }
-      }
-    } catch (e) {}
-  }
+  // El panel abierto en este mismo navegador cambió el calendario
+  window.addEventListener("storage", ev => { if (ev.key === "jans_calendar") actualizarDisponibilidad(); });
 });
 
 function calPrev() {
@@ -808,7 +809,7 @@ function isDayBlocked(ds) {
 
 function renderTimeSlots(ds) {
   if (!ds) return;
-  const blocked = getBlockedHours(ds);
+  const blocked = isDayBlocked(ds) ? new Set(HOUR_VALS) : getBlockedHours(ds);
   const container = document.getElementById("timeSlots");
   if (!container) return;
   container.innerHTML = HOURS.map((label, i) => {
@@ -1129,6 +1130,14 @@ async function submitReserva() {
   if (btn) {
     btn.disabled = true;
     btn.textContent = "Enviando...";
+  }
+  // Última comprobación: la página pudo llevar rato abierta
+  await actualizarDisponibilidad();
+  if (!selectedHour) {
+    alert("Ese horario se acaba de ocupar. Elige otra hora, por favor.");
+    if (btn) btn.disabled = false;
+    updateSubmitBtn();
+    return;
   }
   const [y, m, d] = selectedDate.split("-");
   const hora = document.getElementById("rHora").value;

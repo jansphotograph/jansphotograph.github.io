@@ -601,6 +601,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--dark);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:.8rem;color:var(--gray-l)">
       <span style="flex:1;min-width:200px">🔗 <strong style="color:var(--white)">Vista previa al compartir:</strong> la imagen que aparece al enviar el enlace por WhatsApp, Facebook, etc. Elígela en 🖼 Galería, o genera las que falten.</span>
       <button class="btn btn-sm btn-outline" id="btnGenOg" onclick="generateAllShareImages(true)">Actualizar vistas previas</button>
+      <div id="ogNote" style="display:none;flex-basis:100%;color:#fcd34d;line-height:1.5"></div>
     </div>
     <div id="manageCategoriesList" style="display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto"></div>
   </div>
@@ -1016,6 +1017,32 @@ const ALL_PLAN_SLUGS = CAT_ORDER.filter(s => s !== "todos");
 
 let categoriasList = [];
 
+// Reconstruye orden, nombres y desplegables a partir de las categorías de Supabase.
+// Las categorías que solo existan en algún plan también se incluyen, para no ocultar planes.
+function aplicarCategorias() {
+  if (!categoriasList.length) return;
+  const slugs = categoriasList.map(c => c.slug);
+  publicPlans.forEach(p => {
+    if (p.categoria && p.categoria !== "todos" && !slugs.includes(p.categoria)) slugs.push(p.categoria);
+  });
+  categoriasList.forEach(c => { CAT_LABELS[c.slug] = c.nombre || c.slug; });
+  CAT_ORDER.splice(0, CAT_ORDER.length, ...slugs, "todos");
+  ALL_PLAN_SLUGS.splice(0, ALL_PLAN_SLUGS.length, ...slugs);
+  [ "filterPlanCat", "ppCategoria" ].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const actual = sel.value;
+    const primera = sel.options[0];
+    const opciones = slugs.map(slug => {
+      const c = categoriasList.find(x => x.slug === slug);
+      return new Option((CAT_LABELS[slug] || slug) + (c && c.oculta ? " (oculta)" : ""), slug);
+    });
+    sel.replaceChildren(primera, ...opciones, new Option("Todos (aparece en todas)", "todos"));
+    sel.value = actual;
+    if (sel.selectedIndex < 0) sel.selectedIndex = 0;
+  });
+}
+
 function getVisibleSlugs(slugList) {
   return slugList.filter(s => {
     const c = categoriasList.find(x => x.slug === s);
@@ -1136,9 +1163,15 @@ async function syncPlanesFromSupabase() {
 }
 
 async function refreshPublicPlans() {
+  try {
+    if (!categoriasList.length) categoriasList = JSON.parse(localStorage.getItem("jans_categorias") || "[]") || [];
+  } catch (e) {}
+  loadPublicPlans();
+  aplicarCategorias();
   renderPublicPlans();
-  const ok = await syncPlanesFromSupabase();
-  if (ok) renderPublicPlans();
+  await Promise.all([ syncPlanesFromSupabase(), syncCategoriasFromSupabase() ]);
+  aplicarCategorias();
+  renderPublicPlans();
 }
 
 function renderPublicPlans() {
@@ -1161,11 +1194,12 @@ function renderPublicPlans() {
     grouped[cat].push(p);
   });
   const orderedCats = CAT_ORDER.filter(c => grouped[c]);
+  Object.keys(grouped).forEach(c => { if (!orderedCats.includes(c)) orderedCats.push(c); });
   orderedCats.forEach(cat => {
     const plans = grouped[cat];
     const header = document.createElement("div");
     header.style.cssText = "grid-column:1/-1;margin:8px 0 4px;padding-bottom:10px;border-bottom:1px solid var(--border)";
-    header.innerHTML = `<span style="font-size:0.72rem;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--pink-l)">${CAT_LABELS[cat] || cat}</span>\n      <span style="font-size:0.75rem;color:var(--gray);margin-left:10px">${plans.length} plan${plans.length !== 1 ? "es" : ""}</span>`;
+    header.innerHTML = `<span style="font-size:0.72rem;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--pink-l)">${escapeHtmlCat(CAT_LABELS[cat] || cat)}</span>\n      <span style="font-size:0.75rem;color:var(--gray);margin-left:10px">${plans.length} plan${plans.length !== 1 ? "es" : ""}</span>`;
     container.appendChild(header);
     const catGrid = document.createElement("div");
     catGrid.style.cssText = "grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin-bottom:20px";
@@ -1181,13 +1215,17 @@ function renderPublicPlans() {
 async function deletePubPlan(idx) {
   if (!confirm("¿Eliminar este plan?")) return;
   const plan = publicPlans[idx];
-  publicPlans.splice(idx, 1);
-  localStorage.setItem(PP_KEY, JSON.stringify(publicPlans));
-  renderPublicPlans();
   if (sbClient && plan?.id) {
     const {error: error} = await sbClient.from("planes_publicos").delete().eq("id", plan.id);
-    if (error) console.error("deletePubPlan Supabase error:", error.message || JSON.stringify(error));
+    if (error) {
+      console.error("deletePubPlan Supabase error:", error.message || JSON.stringify(error));
+      showToast("No se pudo eliminar el plan en Supabase", "error");
+      return;
+    }
   }
+  publicPlans = publicPlans.filter(p => p !== plan);
+  localStorage.setItem(PP_KEY, JSON.stringify(publicPlans));
+  renderPublicPlans();
   showToast("Plan eliminado ✓");
 }
 
@@ -1306,7 +1344,7 @@ async function createNewCategory() {
     setCatStatus("error", "Completa el nombre de la categoría.");
     return;
   }
-  if (ALL_PLAN_SLUGS.includes(slug)) {
+  if (slug === "todos" || ALL_PLAN_SLUGS.includes(slug)) {
     setCatStatus("error", "Ya existe una categoría con ese identificador.");
     return;
   }
@@ -1323,13 +1361,9 @@ async function createNewCategory() {
   setCatStatus("info", "Iniciando creación de la categoría...");
   await syncCategoriasFromSupabase();
   try {
-    CAT_LABELS[slug] = name;
     setCatStatus("info", "Subiendo foto de portada...");
     const portadaUrl = await JansCMS.uploadBase64(`planes/${slug}/portada.jpeg`, newCatFileData.base64, "image/jpeg");
     if (!portadaUrl) throw new Error("No se pudo subir la foto de portada.");
-    ALL_PLAN_SLUGS.push(slug);
-    if (!CAT_ORDER.includes(slug)) CAT_ORDER.splice(CAT_ORDER.length - 1, 0, slug);
-    addCategoryToSelects(slug, name);
     if (sbClient) {
       const {error: error} = await sbClient.from("categorias").upsert([ {
         slug: slug,
@@ -1338,12 +1372,13 @@ async function createNewCategory() {
         subtitulo: subtitle,
         imagen: portadaUrl,
         oculta: false,
-        orden: ALL_PLAN_SLUGS.length - 1
+        orden: categoriasList.reduce((m, c) => Math.max(m, Number(c.orden) || 0), -1) + 1
       } ], {
         onConflict: "slug"
       });
-      if (error) console.error("createNewCategory Supabase error:", error.message || JSON.stringify(error));
+      if (error) throw new Error("no se pudo guardar en Supabase (" + (error.message || "error desconocido") + ")");
     }
+    await syncCategoriasFromSupabase();
     await publicarContenido("version.json", {
       v: Date.now(),
       ts: (new Date).toISOString(),
@@ -1378,6 +1413,7 @@ async function syncCategoriasFromSupabase() {
     if (data) {
       categoriasList = data;
       localStorage.setItem("jans_categorias", JSON.stringify(data));
+      aplicarCategorias();
       return true;
     }
   } catch (e) {
@@ -1493,13 +1529,13 @@ async function saveEditedCategory() {
   btn.textContent = "Guardando...";
   setEditCatStatus("info", "Actualizando categoría...");
   try {
-    CAT_LABELS[slug] = name;
+    let imagenVieja = null;
     let imagen = existing.imagen || `assets/images/planes/${slug}/portada.jpeg`;
     if (editCatFileData) {
       setEditCatStatus("info", "Subiendo nueva foto...");
       const url = await JansCMS.uploadBase64(`planes/${slug}/portada.jpeg`, editCatFileData.base64, "image/jpeg");
       if (!url) throw new Error("No se pudo subir la nueva foto.");
-      if (imagen && imagen.split("?")[0] !== url.split("?")[0]) await JansCMS.remove(imagen);
+      if (imagen && imagen.split("?")[0] !== url.split("?")[0]) imagenVieja = imagen;
       imagen = url;
     }
     if (sbClient) {
@@ -1509,8 +1545,10 @@ async function saveEditedCategory() {
         subtitulo: subtitle,
         imagen: imagen
       }).eq("slug", slug);
-      if (error) console.error("saveEditedCategory Supabase error:", error.message || JSON.stringify(error));
+      if (error) throw new Error("no se pudo guardar en Supabase (" + (error.message || "error desconocido") + ")");
     }
+    if (imagenVieja) await JansCMS.remove(imagenVieja);
+    await syncCategoriasFromSupabase();
     await publicarContenido("version.json", {
       v: Date.now(),
       ts: (new Date).toISOString(),
@@ -1542,11 +1580,14 @@ async function toggleCategoryHidden(slug) {
     }).eq("slug", slug);
     if (error) {
       console.error("toggleCategoryHidden error:", error.message || JSON.stringify(error));
+      c.oculta = !nuevaOculta;
+      renderManageCategoriesList();
       showToast("No se pudo guardar en Supabase", "error");
       return;
     }
   }
   localStorage.setItem("jans_categorias", JSON.stringify(categoriasList));
+  aplicarCategorias();
   showToast(nuevaOculta ? `"${c.nombre}" ahora está oculta` : `"${c.nombre}" ahora es visible`);
 }
 
@@ -1570,10 +1611,6 @@ async function deleteCategory(slug) {
     localStorage.setItem(PP_KEY, JSON.stringify(publicPlans));
     localStorage.removeItem("jans_galeria_" + slug);
     if (c.imagen) await JansCMS.remove(c.imagen);
-    ALL_PLAN_SLUGS.splice(ALL_PLAN_SLUGS.indexOf(slug), 1);
-    const idxOrder = CAT_ORDER.indexOf(slug);
-    if (idxOrder !== -1) CAT_ORDER.splice(idxOrder, 1);
-    delete CAT_LABELS[slug];
     await publicarContenido("version.json", {
       v: Date.now(),
       ts: (new Date).toISOString(),
@@ -1581,6 +1618,7 @@ async function deleteCategory(slug) {
     });
     categoriasList = categoriasList.filter(x => x.slug !== slug);
     localStorage.setItem("jans_categorias", JSON.stringify(categoriasList));
+    aplicarCategorias();
     renderManageCategoriesList();
     renderPublicPlans();
     showToast(`"${c.nombre}" eliminada ✓`);
@@ -1625,28 +1663,61 @@ async function shareImageExists(key) {
   } catch (e) { return false; }
 }
 
+// Prueba las fotos candidatas en orden y usa la primera que cargue.
+// Devuelve "ok", "sinfoto" (ninguna existe o carga) o "error" (falló la subida)
+async function crearVistaPrevia(job) {
+  for (const src of [ ...new Set(job.srcs.filter(Boolean)) ]) {
+    try {
+      await JansCMS.makeShareImage(siteImg(src), job.key, job.title);
+      return "ok";
+    } catch (e) {
+      console.warn("og", job.key, src, e.message);
+      if (e.message !== "No se pudo cargar la imagen") return "error";
+    }
+  }
+  return "sinfoto";
+}
+
 // force=false: solo crea las que faltan (se ejecuta sola al abrir el catálogo)
 async function generateAllShareImages(force) {
   const btn = document.getElementById("btnGenOg");
   if (btn) { btn.disabled = true; btn.textContent = "Generando…"; }
-  let hechas = 0, fallidas = 0;
+  let hechas = 0;
+  const sinFoto = [], fallidas = [];
   try {
     await loadShareChoices();
     if (!categoriasList.length && typeof syncCategoriasFromSupabase === "function") await syncCategoriasFromSupabase();
     const gq = sbClient ? await sbClient.from("galeria_categoria").select("categoria,imagen,orden").order("orden", { ascending: true }) : { data: [] };
-    const first = {};
-    (gq.data || []).forEach(g => { if (!first[g.categoria]) first[g.categoria] = g.imagen; });
-    const jobs = categoriasList.map(c => ({ key: c.slug, title: c.nombre, src: shareChoices[c.slug] || first[c.slug] || c.imagen }));
+    const fotos = {};
+    (gq.data || []).forEach(g => { (fotos[g.categoria] = fotos[g.categoria] || []).push(g.imagen); });
+    const jobs = categoriasList.map(c => ({
+      key: c.slug,
+      title: c.nombre,
+      nombre: c.nombre,
+      srcs: [ shareChoices[c.slug], ...(fotos[c.slug] || []).slice(0, 3), c.imagen ]
+    }));
     const sq = sbClient ? await sbClient.from("sliders").select("imagen,orden").order("orden", { ascending: true }).limit(1) : { data: [] };
-    const homeSrc = shareChoices.home || (sq.data && sq.data[0] && sq.data[0].imagen) || first["retratos"] || (jobs.find(j => j.src) || {}).src;
-    jobs.push({ key: "home", title: "Fotografía profesional", src: homeSrc });
+    jobs.push({
+      key: "home",
+      title: "Fotografía profesional",
+      nombre: "Inicio",
+      srcs: [ shareChoices.home, sq.data && sq.data[0] && sq.data[0].imagen, (fotos.retratos || [])[0], ...Object.values(fotos).map(f => f[0]) ]
+    });
     for (const j of jobs) {
-      if (!j.src) continue;
       if (!force && await shareImageExists(j.key)) continue;
-      try { await JansCMS.makeShareImage(siteImg(j.src), j.key, j.title); hechas++; }
-      catch (e) { fallidas++; console.warn("og", j.key, e.message); }
+      const r = await crearVistaPrevia(j);
+      if (r === "ok") hechas++;
+      else (r === "sinfoto" ? sinFoto : fallidas).push(j.nombre);
     }
-    if (force || hechas || fallidas) showToast(fallidas ? `Vistas previas: ${hechas} listas, ${fallidas} con error` : `✓ ${hechas} vista(s) previa(s) actualizada(s)`, fallidas ? "error" : "success");
+    // Que falte una foto no es un error: se indica en Gestionar Categorías, sin avisar al entrar
+    const nota = document.getElementById("ogNote");
+    if (nota) {
+      nota.style.display = sinFoto.length ? "block" : "none";
+      nota.textContent = sinFoto.length ? "Sin foto para la vista previa: " + sinFoto.join(", ") + ". Añade una foto en 🖼 Galería y pulsa Actualizar vistas previas." : "";
+    }
+    if (fallidas.length) showToast("No se pudo crear la vista previa de: " + fallidas.join(", "), "error");
+    else if (hechas) showToast(`✓ ${hechas} vista(s) previa(s) actualizada(s)`);
+    else if (force) showToast("No hay fotos disponibles para crear vistas previas", "error");
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = "Actualizar vistas previas"; }
   }
@@ -1781,20 +1852,6 @@ function setCatStatus(type, msg) {
   el.textContent = msg;
 }
 
-
-function addCategoryToSelects(slug, name) {
-  const categorySelectIds = [ "filterPlanCat", "ppCategoria" ];
-  categorySelectIds.forEach(id => {
-    const sel = document.getElementById(id);
-    if (!sel) return;
-    if (Array.from(sel.options).some(o => o.value === slug)) return;
-    const opt = document.createElement("option");
-    opt.value = slug;
-    opt.textContent = name;
-    const todosOpt = Array.from(sel.options).find(o => o.value === "todos");
-    if (todosOpt) sel.insertBefore(opt, todosOpt); else sel.appendChild(opt);
-  });
-}
 
 function loadBlogPosts() {
   try {

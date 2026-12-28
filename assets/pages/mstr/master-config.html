@@ -311,9 +311,9 @@ document.addEventListener("DOMContentLoaded", () => {
           <div id="igUploadStatus" style="display:none;padding:10px 16px;border-radius:9px;font-size:0.84rem;margin-bottom:12px"></div>
 
           <div class="btn-row">
-            <button class="btn btn-pink" id="igSaveBtn" onclick="saveIgLink()" disabled style="opacity:0.5;cursor:not-allowed">
+            <button class="btn btn-pink" id="igSaveBtn" onclick="saveIgLink()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              Subir y publicar
+              Actualizar
             </button>
             <a id="igOpenLink" href="#" target="_blank" rel="noopener" class="btn btn-outline" style="display:none">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
@@ -810,6 +810,8 @@ async function publicarContenido(file, data) {
 
 let igFileData = null;
 
+let ytThumbFileData = null;
+
 let igFocusX = 50;
 
 let igFocusY = 50;
@@ -979,32 +981,57 @@ async function saveCompanyData() {
   showToast(ok ? "Datos de empresa actualizados ✓" : "Guardado localmente ✓");
 }
 
+function leerLocal(clave) {
+  try {
+    return JSON.parse(localStorage.getItem(clave) || "null") || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function pintarIg(ig) {
+  if (!ig) return;
+  if (ig.igUrl) {
+    document.getElementById("igPostUrl").value = ig.igUrl;
+    updateIgOpenLink(ig.igUrl);
+  }
+  if (ig.igImagePath && !igFileData) {
+    const img = document.getElementById("igPreviewImg");
+    img.src = siteImg(ig.igImagePath);
+    if (Number.isFinite(ig.igFocusX) && Number.isFinite(ig.igFocusY)) img.style.objectPosition = `${ig.igFocusX}% ${ig.igFocusY}%`;
+    document.getElementById("igPreviewWrap").style.display = "block";
+  }
+}
+
+function pintarYt(yt) {
+  if (!yt || !yt.ytUrl) return;
+  document.getElementById("ytVideoUrl").value = yt.ytUrl;
+  previewYT();
+  if (yt.channelUrl) document.getElementById("ytChannelUrl").value = yt.channelUrl;
+  if (yt.thumbPath && !ytThumbFileData) {
+    document.getElementById("ytThumbImg").src = siteImg(yt.thumbPath);
+    document.getElementById("ytThumbPreview").style.display = "block";
+    document.getElementById("ytThumbLabel").textContent = "✓ Thumbnail actual: " + yt.thumbPath.split("/").pop().split("?")[0];
+    document.getElementById("ytThumbZone").style.borderColor = "rgba(34,197,94,0.4)";
+  }
+}
+
 async function loadSocialLinksUI() {
-  try {
-    const ig = JSON.parse(localStorage.getItem("jans_ig_preview"));
-    if (ig && ig.igUrl) {
-      document.getElementById("igPostUrl").value = ig.igUrl;
-      updateIgOpenLink(ig.igUrl);
-    }
-    if (ig && ig.igImagePath) {
-      document.getElementById("igPreviewImg").src = siteImg(ig.igImagePath);
-      document.getElementById("igPreviewWrap").style.display = "block";
-    }
-  } catch (e) {}
-  try {
-    const yt = JSON.parse(localStorage.getItem("jans_yt_preview"));
-    if (yt && yt.ytUrl) {
-      document.getElementById("ytVideoUrl").value = yt.ytUrl;
-      previewYT();
-      if (yt.channelUrl && document.getElementById("ytChannelUrl")) document.getElementById("ytChannelUrl").value = yt.channelUrl;
-      if (yt.thumbPath) {
-        document.getElementById("ytThumbImg").src = siteImg(yt.thumbPath);
-        document.getElementById("ytThumbPreview").style.display = "block";
-        document.getElementById("ytThumbLabel").textContent = "✓ Thumbnail actual: " + yt.thumbPath.split("/").pop();
-        document.getElementById("ytThumbZone").style.borderColor = "rgba(34,197,94,0.4)";
-      }
-    }
-  } catch (e) {}
+  // Primero la copia de este navegador; después lo que está publicado de verdad en Supabase
+  pintarIg(leerLocal("jans_ig_preview"));
+  pintarYt(leerLocal("jans_yt_preview"));
+  const campos = [ "igPostUrl", "ytVideoUrl", "ytChannelUrl" ].map(id => document.getElementById(id));
+  const antes = campos.map(c => c.value);
+  const [ig, yt] = await Promise.all([ JansCMS.getJson("instagram.json"), JansCMS.getJson("youtube.json") ]);
+  // Si ya se empezó a editar mientras cargaba, no se pisa lo escrito
+  if (ig && campos[0].value === antes[0]) {
+    localStorage.setItem("jans_ig_preview", JSON.stringify(ig));
+    pintarIg(ig);
+  }
+  if (yt && campos[1].value === antes[1] && campos[2].value === antes[2]) {
+    localStorage.setItem("jans_yt_preview", JSON.stringify(yt));
+    pintarYt(yt);
+  }
 }
 
 function updateIgOpenLink(url) {
@@ -1017,58 +1044,180 @@ function updateIgOpenLink(url) {
   }
 }
 
-function handleIgFile(file) {
-  if (!file) return;
-  if (file.size > 5 * 1024 * 1024) {
-    showToast("La imagen supera 5MB", "error");
+const IMG_EXT = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp"
+};
+
+function pintarEstado(id, tipo, texto) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const c = {
+    success: [ "34,197,94", "#86efac" ],
+    error: [ "239,68,68", "#fca5a5" ],
+    info: [ "59,130,246", "#93c5fd" ]
+  }[tipo] || [ "255,255,255", "inherit" ];
+  el.style.display = "block";
+  el.style.background = `rgba(${c[0]},0.1)`;
+  el.style.border = `1px solid rgba(${c[0]},0.3)`;
+  el.style.color = c[1];
+  el.textContent = texto;
+}
+
+function igSetStatus(tipo, texto) {
+  pintarEstado("igUploadStatus", tipo, texto);
+}
+
+function setYtThumbStatus(tipo, texto) {
+  const el = document.getElementById("ytThumbStatus");
+  el.style.padding = "8px 12px";
+  el.style.borderRadius = "8px";
+  pintarEstado("ytThumbStatus", tipo, texto);
+}
+
+// Valida y lee una imagen. Llama a listo({base64, extension, mimeType}, dataUrl)
+function leerImagen(file, setStatus, listo) {
+  if (!IMG_EXT[file.type]) {
+    setStatus("error", "Formato no admitido. Usa una imagen JPG, PNG o WEBP.");
     return;
   }
-  const ext = file.name.split(".").pop().toLowerCase();
+  if (file.size > 5 * 1024 * 1024) {
+    setStatus("error", `La imagen pesa ${(file.size / 1048576).toFixed(1)}MB y el máximo es 5MB.`);
+    return;
+  }
   const reader = new FileReader;
-  reader.onload = function(e) {
-    igFileData = {
-      base64: e.target.result.split(",")[1],
-      extension: ext,
-      mimeType: file.type
-    };
-    document.getElementById("igPreviewImg").src = e.target.result;
-    document.getElementById("igPreviewWrap").style.display = "block";
-    igSetStatus("success", `✓ Lista: ${file.name} (${(file.size / 1024).toFixed(0)}KB)`);
-    enableIgSave();
-  };
+  reader.onerror = () => setStatus("error", "No se pudo leer la imagen. Inténtalo de nuevo.");
+  reader.onload = e => listo({
+    base64: e.target.result.split(",")[1],
+    extension: IMG_EXT[file.type],
+    mimeType: file.type
+  }, e.target.result);
   reader.readAsDataURL(file);
 }
 
+function handleIgFile(file) {
+  if (!file) return;
+  leerImagen(file, igSetStatus, (data, dataUrl) => {
+    igFileData = data;
+    const img = document.getElementById("igPreviewImg");
+    img.src = dataUrl;
+    img.style.objectPosition = "50% 50%";
+    document.getElementById("igPreviewWrap").style.display = "block";
+    igSetStatus("success", `✓ Lista: ${file.name} (${(file.size / 1024).toFixed(0)}KB). Pulsa Actualizar para publicarla.`);
+  });
+}
+
+// Devuelve el enlace normalizado (con https://) o "" si no es de Instagram
+function normalizarIgUrl(texto) {
+  let u = texto.trim();
+  if (!u) return "";
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  try {
+    const url = new URL(u);
+    return /(^|\.)instagram\.com$/i.test(url.hostname) ? url.href : "";
+  } catch (e) {
+    return "";
+  }
+}
+
 async function saveIgLink() {
-  if (!igFileData) {
-    showToast("Selecciona una imagen primero", "error");
+  const btn = document.getElementById("igSaveBtn");
+  const igUrl = normalizarIgUrl(document.getElementById("igPostUrl").value);
+  if (!igUrl) {
+    igSetStatus("error", "Pega el enlace del post de Instagram (https://www.instagram.com/p/...).");
     return;
   }
-  const igUrl = document.getElementById("igPostUrl").value.trim();
-  const prevData = JSON.parse(localStorage.getItem("jans_ig_preview") || "{}");
-  updateIgOpenLink(igUrl);
-  igSetStatus("info", "Subiendo imagen...");
+  btn.disabled = true;
+  btn.style.opacity = "0.5";
   try {
-    const url = await JansCMS.uploadBase64(`social/ig/lastpost.${igFileData.extension}`, igFileData.base64, igFileData.mimeType);
-    if (!url) throw new Error("upload");
-    if (prevData.igImagePath && prevData.igImagePath.split("?")[0] !== url.split("?")[0]) await JansCMS.remove(prevData.igImagePath);
-    const payload = {
+    const prev = await JansCMS.getJson("instagram.json") || leerLocal("jans_ig_preview") || {};
+    const nueva = igFileData;
+    if (!nueva && !prev.igImagePath) {
+      igSetStatus("error", "Selecciona la imagen del post.");
+      return;
+    }
+    let payload = Object.assign({}, prev, {
       igUrl: igUrl,
-      igImagePath: url,
-      igFocusX: igFocusX,
-      igFocusY: igFocusY,
       updatedAt: (new Date).toISOString()
-    };
+    });
+    if (nueva) {
+      igSetStatus("info", "Subiendo imagen...");
+      const url = await JansCMS.uploadBase64(`social/ig/lastpost.${nueva.extension}`, nueva.base64, nueva.mimeType);
+      if (!url) {
+        igSetStatus("error", "No se pudo subir la imagen. Revisa tu conexión y pulsa Actualizar otra vez.");
+        return;
+      }
+      payload.igImagePath = url;
+      payload.igFocusX = 50;
+      payload.igFocusY = 50;
+    }
+    igSetStatus("info", "Publicando...");
+    if (!await publicarContenido("instagram.json", payload)) {
+      igSetStatus("error", "No se pudo publicar el cambio. Pulsa Actualizar otra vez.");
+      return;
+    }
     localStorage.setItem("jans_ig_preview", JSON.stringify(payload));
-    await publicarContenido("instagram.json", payload);
-    igSetStatus("success", "✓ Imagen publicada");
-    showToast("Instagram publicado ✓");
+    // La imagen anterior se borra solo cuando la nueva ya está publicada
+    if (nueva && prev.igImagePath && prev.igImagePath.split("?")[0] !== payload.igImagePath.split("?")[0]) await JansCMS.remove(prev.igImagePath);
+    if (igFileData === nueva) igFileData = null;
+    document.getElementById("igFileInput").value = "";
+    document.getElementById("igPostUrl").value = igUrl;
+    updateIgOpenLink(igUrl);
+    igSetStatus("success", nueva ? "✓ Enlace e imagen actualizados" : "✓ Enlace actualizado (se mantiene la imagen actual)");
+    showToast("Instagram actualizado ✓");
   } catch (e) {
-    igSetStatus("error", "Error al subir la imagen a Supabase");
-    showToast("Error al subir imagen", "error");
+    console.error("saveIgLink:", e);
+    igSetStatus("error", "Ocurrió un error al actualizar. Inténtalo de nuevo.");
+  } finally {
+    btn.disabled = false;
+    btn.style.opacity = "";
   }
-  igFileData = null;
 }
+
+function extractYtId(texto) {
+  const t = String(texto || "").trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(t)) return t;
+  const m = t.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i);
+  return m ? m[1] : null;
+}
+
+function previewYT() {
+  const id = extractYtId(document.getElementById("ytVideoUrl").value);
+  const frame = document.getElementById("ytPreviewFrame");
+  const open = document.getElementById("ytOpenLink");
+  document.getElementById("ytPreviewWrap").style.display = id ? "block" : "none";
+  document.getElementById("ytNoPreview").style.display = id ? "none" : "block";
+  open.style.display = id ? "inline-flex" : "none";
+  if (!id) {
+    frame.removeAttribute("src");
+    return;
+  }
+  const src = "https://www.youtube-nocookie.com/embed/" + id;
+  if (frame.getAttribute("src") !== src) frame.src = src;
+  open.href = "https://www.youtube.com/watch?v=" + id;
+}
+
+function handleYtThumb(file) {
+  if (!file) return;
+  leerImagen(file, setYtThumbStatus, (data, dataUrl) => {
+    ytThumbFileData = data;
+    document.getElementById("ytThumbImg").src = dataUrl;
+    document.getElementById("ytThumbPreview").style.display = "block";
+    document.getElementById("ytThumbLabel").textContent = "✓ Thumbnail listo: " + file.name;
+    document.getElementById("ytThumbZone").style.borderColor = "rgba(34,197,94,0.4)";
+  });
+}
+
+// Arrastrar y soltar imágenes
+[ [ "igDropZone", handleIgFile ], [ "ytThumbZone", handleYtThumb ] ].forEach(([id, handler]) => {
+  const zona = document.getElementById(id);
+  zona.addEventListener("dragover", e => e.preventDefault());
+  zona.addEventListener("drop", e => {
+    e.preventDefault();
+    handler(e.dataTransfer.files[0]);
+  });
+});
 
 async function saveYtLink() {
   const input = document.getElementById("ytVideoUrl").value.trim();
@@ -1091,7 +1240,8 @@ async function saveYtLink() {
       setYtThumbStatus("success", "✓ Thumbnail subido");
       ytThumbFileData = null;
     } else {
-      setYtThumbStatus("error", "Error al subir thumbnail");
+      setYtThumbStatus("error", "No se pudo subir el thumbnail. Inténtalo de nuevo.");
+      return;
     }
   } else {
     try {

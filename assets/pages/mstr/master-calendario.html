@@ -11,7 +11,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Inter:wght@400;500;600;700&display=swap"/>
-  <link rel="stylesheet" href="../../css/master-calendario.css"/>
+  <link rel="stylesheet" href="../../css/master-calendario.css?v=2"/>
 <style>
 
 
@@ -765,9 +765,18 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 })();</script>
 <div class="toast" id="toast"><span id="toastMsg"></span></div>
-<div id="calCtxMenu" style="display:none;position:fixed;background:#1c1c1c;border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:6px;z-index:500;min-width:180px;box-shadow:0 8px 24px rgba(0,0,0,0.5)">
-  <button onclick="closeCalCtxMenu();openCalEventModal()" style="display:block;width:100%;text-align:left;padding:8px 14px;background:transparent;border:none;color:#fff;font-family:Inter,sans-serif;font-size:0.85rem;cursor:pointer;border-radius:6px;">+ Nuevo evento</button>
-  <button onclick="closeCalCtxMenu()" style="display:block;width:100%;text-align:left;padding:8px 14px;background:transparent;border:none;color:#999;font-family:Inter,sans-serif;font-size:0.85rem;cursor:pointer;border-radius:6px;">Cerrar</button>
+<div class="modal-overlay" id="calDayModal">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-header">
+      <h3 id="calDayTitle">Día</h3>
+      <button class="modal-close" aria-label="Cerrar" onclick="closeModal('calDayModal')">×</button>
+    </div>
+    <div id="calDayBody" style="display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto"></div>
+    <div class="btn-row" style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-pink" onclick="closeModal('calDayModal');openCalEventForm()">+ Nuevo evento este día</button>
+      <button class="btn btn-outline" onclick="closeModal('calDayModal')">Cerrar</button>
+    </div>
+  </div>
 </div>
 
 <div class="modal-overlay" id="calEventInfoModal">
@@ -873,7 +882,7 @@ document.addEventListener("DOMContentLoaded", () => {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
         <div class="field">
           <label>Hora inicio</label>
-          <select id="calEvHoraInicio">
+          <select id="calEvHoraInicio" onchange="actualizarPreviewHoras()">
             <option value="8">8:00 AM</option><option value="9">9:00 AM</option>
             <option value="10">10:00 AM</option><option value="11">11:00 AM</option>
             <option value="12">12:00 PM</option><option value="13">1:00 PM</option>
@@ -885,7 +894,7 @@ document.addEventListener("DOMContentLoaded", () => {
         </div>
         <div class="field">
           <label>Hora fin</label>
-          <select id="calEvHoraFin">
+          <select id="calEvHoraFin" onchange="actualizarPreviewHoras()">
             <option value="9">9:00 AM</option><option value="10">10:00 AM</option>
             <option value="11">11:00 AM</option><option value="12">12:00 PM</option>
             <option value="13">1:00 PM</option><option value="14">2:00 PM</option>
@@ -916,8 +925,8 @@ document.addEventListener("DOMContentLoaded", () => {
     <input type="hidden" id="calEvEditDs" />
     <input type="hidden" id="calEvEditId" />
     <div style="display:flex;gap:10px;margin-top:20px;justify-content:space-between;flex-wrap:wrap;align-items:center">
-      <button id="calEvDeleteBtn" style="display:none" class="btn" onclick="deleteCalEventFromForm()"
-        style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#fca5a5">
+      <button id="calEvDeleteBtn" class="btn" onclick="deleteCalEventFromForm()"
+        style="display:none;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#fca5a5">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         Eliminar evento
       </button>
@@ -965,6 +974,7 @@ document.addEventListener("DOMContentLoaded", () => {
           </div>
 
           
+          <div id="calAvisos"></div>
           <div id="calViewMonth">
             <div class="cal-grid" id="calGrid"></div>
           </div>
@@ -980,9 +990,10 @@ document.addEventListener("DOMContentLoaded", () => {
             <div class="cal-legend-item"><div class="dot dot-avail"></div> Disponible</div>
             <div class="cal-legend-item"><div class="dot dot-book"></div> Ocupado</div>
             <div class="cal-legend-item" style="display:flex;align-items:center;gap:5px"><div style="width:10px;height:10px;border-radius:3px;background:rgba(233,30,140,0.35)"></div> Evento</div>
-            <div class="cal-legend-item" style="display:flex;align-items:center;gap:5px"><div style="width:10px;height:10px;border-radius:3px;background:rgba(34,197,94,0.18)"></div> Confirmada</div>
+            <div class="cal-legend-item" style="display:flex;align-items:center;gap:5px"><div style="width:10px;height:10px;border-radius:3px;background:rgba(34,197,94,0.35)"></div> Confirmada</div>
+            <div class="cal-legend-item" style="display:flex;align-items:center;gap:5px"><div style="width:10px;height:10px;border-radius:3px;background:rgba(59,130,246,0.35)"></div> Completada</div>
             <div class="cal-legend-item" style="display:flex;align-items:center;gap:5px"><div style="width:10px;height:10px;border-radius:3px;background:rgba(255,255,255,0.08)"></div> Pendiente</div>
-            <div class="cal-legend-item" style="display:flex;align-items:center;gap:5px"><div style="width:10px;height:10px;border-radius:3px;background:rgba(245,158,11,0.18)"></div> Aplazada</div>
+            <div class="cal-legend-item" style="display:flex;align-items:center;gap:5px"><div style="width:10px;height:10px;border-radius:3px;background:rgba(139,92,246,0.35)"></div> Aplazada</div>
             <div class="cal-legend-item" style="display:flex;align-items:center;gap:5px"><div style="width:10px;height:10px;border-radius:3px;background:rgba(255,255,255,0.04);text-decoration:line-through"></div> Cancelada</div>
           </div>
         </div>
@@ -1099,25 +1110,23 @@ function setDayEvents(ds, events) {
   if (!events || !events.length) delete state.calendar[ds]; else state.calendar[ds] = events;
 }
 
+const CAL_PENDIENTES = "jans_calendar_pendientes";
+
+// Supabase manda: es lo que ven los clientes. Lo que no esté allí no se muestra como bloqueado.
 async function syncCalendarFromSupabase() {
-  if (!sbClient) return;
+  if (!sbClient) return false;
   try {
     const {data: data, error: error} = await sbClient.from("calendario").select("*").order("fecha", {
       ascending: true
     });
-    if (error) {
+    if (error || !data) {
       console.error("syncCalendarFromSupabase error:", error);
-      return;
+      return false;
     }
-    if (!data || data.length === 0) {
-      console.log("syncCalendarFromSupabase: sin datos");
-      return;
-    }
-    console.log("syncCalendarFromSupabase: cargando", data.length, "eventos", data.map(r => r.fecha));
     const cal = {};
     data.forEach(row => {
       if (!row.fecha) return;
-      const ev = {
+      (cal[row.fecha] = cal[row.fecha] || []).push({
         id: row.id,
         type: "event",
         titulo: row.titulo || "",
@@ -1127,21 +1136,143 @@ async function syncCalendarFromSupabase() {
         horaInicio: row.hora_inicio != null ? parseInt(row.hora_inicio) : null,
         horaFin: row.hora_fin != null ? parseInt(row.hora_fin) : null,
         status: row.status || "evento"
-      };
-      if (!cal[row.fecha]) cal[row.fecha] = [];
-      cal[row.fecha].push(ev);
+      });
     });
-    let localCal = {};
-    try {
-      localCal = JSON.parse(localStorage.getItem("jans_calendar") || "{}");
-    } catch (e) {}
-    const merged = Object.assign({}, localCal, cal);
-    state.calendar = merged;
-    localStorage.setItem("jans_calendar", JSON.stringify(merged));
-    renderCalendar();
+    // Una sola vez: eventos futuros que quedaron solo en este navegador. No se descartan sin preguntar.
+    if (!localStorage.getItem("jans_cal_sync_v2")) {
+      const hoy = toLocalDateStr(new Date), pendientes = [];
+      Object.keys(state.calendar).filter(ds => ds >= hoy).forEach(ds => getDayEvents(ds).forEach(ev => {
+        const yaEsta = (cal[ds] || []).some(r => r.id === ev.id || r.titulo === ev.titulo) || ev.id && data.some(r => r.id === ev.id);
+        if (!yaEsta) pendientes.push({ ds, ev });
+      }));
+      if (pendientes.length) localStorage.setItem(CAL_PENDIENTES, JSON.stringify(pendientes));
+      localStorage.setItem("jans_cal_sync_v2", "1");
+    }
+    state.calendar = cal;
+    localStorage.setItem("jans_calendar", JSON.stringify(cal));
+    return true;
   } catch (e) {
     console.warn("syncCalendarFromSupabase:", e);
+    return false;
   }
+}
+
+function filaEvento(ds, ev, id) {
+  return {
+    id: id || ev.id,
+    fecha: ds,
+    titulo: ev.titulo || "Evento",
+    notas: ev.descripcion || "",
+    color: ev.color || "pink",
+    block_type: ev.blockType || "day",
+    hora_inicio: ev.blockType === "hours" ? ev.horaInicio : null,
+    hora_fin: ev.blockType === "hours" ? ev.horaFin : null,
+    status: "evento"
+  };
+}
+
+/** Borra en Supabase y comprueba que de verdad ya no está (un permiso faltante no devuelve error). */
+async function borrarEventoRemoto(id) {
+  if (!sbClient || !id) return false;
+  try {
+    const {error: error} = await sbClient.from("calendario").delete().eq("id", id);
+    if (error) throw error;
+    const {data: data, error: e2} = await sbClient.from("calendario").select("id").eq("id", id);
+    if (e2) throw e2;
+    return !data || !data.length;
+  } catch (e) {
+    console.error("borrarEventoRemoto:", e.message || e);
+    return false;
+  }
+}
+
+// ── Avisos sobre el calendario ──
+function leerPendientes() {
+  try {
+    return JSON.parse(localStorage.getItem(CAL_PENDIENTES) || "[]") || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/** Bloqueos creados por cotizaciones que ya no están confirmadas (o ya no existen). */
+function bloqueosHuerfanos() {
+  if (!state.quotesOk) return [];
+  const activas = new Set(state.quotes.filter(q => [ "confirmed", "completed", "approved", "booked" ].includes(q.status)).map(q => "q_" + q.id));
+  const hoy = toLocalDateStr(new Date), out = [];
+  Object.keys(state.calendar).filter(ds => ds >= hoy).forEach(ds => getDayEvents(ds).forEach(ev => {
+    if (/^q_/.test(ev.id || "") && !activas.has(ev.id)) out.push({ ds, ev });
+  }));
+  return out;
+}
+
+function renderAvisos() {
+  const box = document.getElementById("calAvisos");
+  if (!box) return;
+  const lista = arr => arr.map(({ds, ev}) => `<li>${escHtmlCal(fechaLarga(ds))} — ${escHtmlCal(ev.titulo || "Evento")}</li>`).join("");
+  const aviso = (texto, arr, botones) => `<div class="cal-aviso"><strong>${texto}</strong><ul>${lista(arr)}</ul><div class="cal-aviso-btns">${botones}</div></div>`;
+  const h = bloqueosHuerfanos(), p = leerPendientes();
+  box.innerHTML = (h.length ? aviso("Estas horas siguen bloqueadas para tus clientes, pero su cotización ya no está confirmada:", h, '<button class="btn btn-sm btn-pink" onclick="liberarHuerfanos(this)">Liberar horas</button>') : "")
+    + (p.length ? aviso("Estos eventos solo están en este navegador; tus clientes ven esos días disponibles:", p, '<button class="btn btn-sm btn-pink" onclick="subirPendientes(this)">Guardar y bloquear</button><button class="btn btn-sm btn-outline" onclick="descartarPendientes()">Descartar</button>') : "");
+}
+
+async function liberarHuerfanos(btn) {
+  btn.disabled = true;
+  let fallos = 0;
+  for (const {ev} of bloqueosHuerfanos()) if (!await borrarEventoRemoto(ev.id)) fallos++;
+  await syncCalendarFromSupabase();
+  renderCalendar();
+  showToast(fallos ? `No se pudieron liberar ${fallos}. Inténtalo de nuevo.` : "Horas liberadas ✓", fallos ? "error" : "success");
+}
+
+async function subirPendientes(btn) {
+  btn.disabled = true;
+  const quedan = [];
+  for (const p of leerPendientes()) {
+    if (!await sbUpsert("calendario", filaEvento(p.ds, p.ev, p.ev.id || nuevoIdEvento()))) quedan.push(p);
+  }
+  localStorage.setItem(CAL_PENDIENTES, JSON.stringify(quedan));
+  await syncCalendarFromSupabase();
+  renderCalendar();
+  showToast(quedan.length ? "Algunos eventos no se pudieron guardar" : "Eventos guardados ✓", quedan.length ? "error" : "success");
+}
+
+function descartarPendientes() {
+  if (!confirm("¿Descartar estos eventos? No se podrán recuperar.")) return;
+  localStorage.removeItem(CAL_PENDIENTES);
+  renderCalendar();
+}
+
+function nuevoIdEvento() {
+  return "ev_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+}
+
+function fechaLarga(ds) {
+  const [y, m, d] = ds.split("-").map(Number);
+  return DAYS_ES[new Date(y, m - 1, d).getDay()] + ", " + d + " de " + MONTHS_ES[m - 1] + " " + y;
+}
+
+function horaTexto(h) {
+  return `${h % 12 || 12}:00 ${h % 24 < 12 ? "AM" : "PM"}`;
+}
+
+// ── Detalle del día: todo lo que hay en esa fecha, cómodo de tocar en móvil ──
+function openDayDetail(ds) {
+  ctxDs = ds;
+  const colorHex = { pink: "#e91e8c", blue: "#3b82f6", green: "#22c55e", amber: "#f59e0b", purple: "#a855f7" };
+  const fila = (color, titulo, sub, tipo, attrs, tachado) => `<button type="button" class="cal-day-item" ${attrs}><span class="cal-day-dot" style="background:${color}"></span><span class="cal-day-txt"><strong${tachado ? ' style="text-decoration:line-through"' : ""}>${escHtmlCal(titulo)}</strong><small>${escHtmlCal(sub)}</small></span><span class="cal-day-tipo">${tipo}</span></button>`;
+  const inactivos = [ "cancelled", "declined", "rejected" ];
+  const citas = getEventsForDate(ds).sort((a, b) => inactivos.includes(a.status) - inactivos.includes(b.status) || a.horaVal - b.horaVal);
+  const eventos = getDayEvents(ds);
+  document.getElementById("calDayTitle").textContent = fechaLarga(ds);
+  document.getElementById("calDayBody").innerHTML = eventos.map(ev => fila(colorHex[ev.color] || colorHex.pink, ev.titulo || "Evento", ev.blockType === "hours" ? `Bloqueado de ${horaTexto(ev.horaInicio)} a ${horaTexto(ev.horaFin)}` : "Día completo bloqueado", "Evento", `data-ev="${escHtmlCal(ev.id)}"`)).join("")
+    + citas.map(e => fila(evColor(e.status), e.name || "Cliente", [ e.hora || "Sin hora", e.plan, resStatusLabel(e.status) ].filter(Boolean).join(" · "), e.type === "res" ? "Reserva" : "Cotización", `data-tipo="${e.type}" data-id="${escHtmlCal(e.id)}"`, inactivos.includes(e.status))).join("")
+    || '<p style="color:var(--gray-l);font-size:0.88rem;padding:8px 0">Sin eventos, reservas ni cotizaciones este día.</p>';
+  document.querySelectorAll("#calDayBody .cal-day-item").forEach(b => b.addEventListener("click", () => {
+    closeModal("calDayModal");
+    if (b.dataset.tipo) openReservaInfo(b.dataset.tipo, b.dataset.id); else openCalEventInfo(ds, b.dataset.ev);
+  }));
+  openModal("calDayModal");
 }
 
 function openCalEventForm() {
@@ -1152,7 +1283,8 @@ function openCalEventForm() {
   document.getElementById("calEvEditDs").value = "";
   document.getElementById("calEvEditId").value = "";
   const fd = document.getElementById("calEvFecha");
-  if (fd && ctxDs) fd.value = ctxDs;
+  if (fd) fd.value = ctxDs || "";
+  document.getElementById("calEvDeleteBtn").style.display = "none";
   const pinkRadio = document.querySelector('[name="calEvColor"][value="pink"]');
   if (pinkRadio) pinkRadio.checked = true;
   const dayRadio = document.querySelector('[name="calEvBlockType"][value="day"]');
@@ -1161,57 +1293,47 @@ function openCalEventForm() {
   initBlockTypeUI();
 }
 
-function closeCalCtxMenu() {
-  const m = document.getElementById("calCtxMenu");
-  if (m) m.style.display = "none";
+async function fetchQuotesCal() {
+  if (!sbClient) return false;
+  try {
+    const {data: data, error: error} = await sbClient.from("cotizaciones").select("*").order("created_at", {
+      ascending: false
+    });
+    if (error || !data) return false;
+    // Solo en memoria: la copia local completa la mantiene la página de Cotizaciones
+    state.quotes = data.map(r => ({
+      id: r.id,
+      numero: r.numero,
+      clientName: r.client_name,
+      clientId: r.client_id,
+      clientType: r.client_type,
+      phone: r.phone,
+      email: r.email,
+      sessionDate: r.session_date || "",
+      sessionTime: r.session_time || "",
+      plan: r.plan,
+      total: r.total,
+      status: r.status,
+      notas: r.notes || "",
+      createdAt: r.created_at
+    }));
+    state.quotesOk = true;
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
-function openCtxMenu(e, ds) {
-  e.stopPropagation();
-  ctxDs = ds;
-  const m = document.getElementById("calCtxMenu");
-  if (!m) return;
-  m.style.display = "block";
-  m.style.left = Math.min(e.clientX, window.innerWidth - 200) + "px";
-  m.style.top = Math.min(e.clientY, window.innerHeight - 120) + "px";
+async function cargarTodo() {
+  const ok = await Promise.all([ fetchQuotesCal(), syncReservasFromSupabase(), syncCalendarFromSupabase() ]);
+  renderCalendar();
+  return ok.every(Boolean);
 }
 
 async function fetchCalendarData() {
-  if (sbClient) {
-    try {
-      const {data: data, error: error} = await sbClient.from("cotizaciones").select("*").order("created_at", {
-        ascending: false
-      });
-      if (!error && data) {
-        state.quotes = data.map(r => ({
-          id: r.id,
-          numero: r.numero,
-          clientName: r.client_name,
-          clientId: r.client_id,
-          clientType: r.client_type,
-          phone: r.phone,
-          email: r.email,
-          sessionDate: r.session_date || "",
-          sessionTime: r.session_time || "",
-          plan: r.plan,
-          total: r.total,
-          status: r.status,
-          createdAt: r.created_at
-        }));
-        localStorage.setItem("jans_quotes", JSON.stringify(state.quotes));
-      }
-    } catch (e) {}
-  }
-  await syncReservasFromSupabase();
-  await syncCalendarFromSupabase();
-  renderCalendar();
-  showToast("Calendario sincronizado");
+  const ok = await cargarTodo();
+  showToast(ok ? "Calendario sincronizado ✓" : "No se pudo sincronizar todo. Revisa tu conexión.", ok ? "success" : "error");
 }
-
-document.addEventListener("click", function(e) {
-  const ctx = document.getElementById("calCtxMenu");
-  if (ctx && !ctx.contains(e.target)) ctx.style.display = "none";
-});
 
 function handleLogout() {
   try { sessionStorage.removeItem("jans_master_auth"); } catch (e) {}
@@ -1305,6 +1427,7 @@ async function syncReservasFromSupabase() {
     const synced = data.map(remote => {
       const prev = localMap[remote.id] || {};
       return {
+        ...prev,
         id: remote.id,
         numero: remote.numero || prev.numero || null,
         nombre: remote.nombre || prev.nombre,
@@ -1363,9 +1486,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     state.quotes = [];
   }
   renderCalendar();
-  await syncReservasFromSupabase();
-  await syncCalendarFromSupabase();
-  renderCalendar();
+  if (!await cargarTodo()) showToast("No se pudo sincronizar todo. Puede que veas datos anteriores.", "error");
 });
 
 function showToast(msg, type = "success") {
@@ -1433,7 +1554,7 @@ function resStatusLabel(s) {
 }
 
 function getEventsForDate(ds) {
-  const res = JSON.parse(localStorage.getItem("jans_reservas") || "[]").filter(r => r.fecha === ds && r.status !== "deleted");
+  const res = JSON.parse(localStorage.getItem("jans_reservas") || "[]").filter(r => r.fecha === ds && r.status !== "deleted" && !state.quotes.some(q => q.id === r.id));
   const quot = state.quotes.filter(q => q.sessionDate === ds);
   const evs = [];
   res.forEach(r => evs.push({
@@ -1467,12 +1588,15 @@ function evClass(status) {
   return {
     confirmed: "ev-confirmed",
     postponed: "ev-postponed",
+    completed: "ev-completed",
+    declined: "ev-cancelled",
     cancelled: "ev-cancelled"
   }[status] || "ev-pending";
 }
 
 function renderCalendar() {
   try {
+    renderAvisos();
     const todayStr = toLocalDateStr(new Date);
     if (calView === "month") renderMonthView(todayStr); else if (calView === "week") renderWeekView(todayStr); else if (calView === "day") renderDayView(todayStr);
     const g = document.getElementById("calGrid");
@@ -1531,15 +1655,15 @@ function renderMonthView(todayStr) {
     } else if (st === "available") {
       el.classList.add("available");
     }
-    const pills = evs.slice(0, 3).map(e => `<div class="ev-pill ${evClass(e.status)}" data-res-type="${e.type}" data-res-id="${e.id || ""}" title="${e.name} — ${e.plan}">${e.name.split(" ")[0]}</div>`).join("");
+    const pills = evs.slice(0, 3).map(e => `<div class="ev-pill ${evClass(e.status)}" data-res-type="${e.type}" data-res-id="${escHtmlCal(e.id)}" title="${escHtmlCal(e.name + " — " + e.plan)}">${escHtmlCal((e.name || "Cliente").split(" ")[0])}</div>`).join("");
     const more = evs.length > 3 ? `<div class="ev-pill ev-pending">+${evs.length - 3}</div>` : "";
     const evTags = dayEvents.map(ev => {
       const c = colorHex[ev.color] || colorHex.pink;
-      const safeTitle = (ev.titulo || "Evento").replace(/"/g, "&quot;");
+      const safeTitle = escHtmlCal(ev.titulo || "Evento");
       return `<div class="cal-event-tag" data-ev-id="${ev.id || ""}" style="background:${c}22;color:${c};border:1px solid ${c}55" title="${safeTitle}">${safeTitle}</div>`;
     }).join("");
     el.innerHTML = `<span class="day-num">${d}</span><div class="cal-event-tags">${evTags}</div><div class="day-events">${pills}${more}</div>`;
-    el.addEventListener("click", e => openCtxMenu(e, ds));
+    el.addEventListener("click", () => openDayDetail(ds));
     el.querySelectorAll(".cal-event-tag").forEach(tagEl => {
       tagEl.addEventListener("click", e => {
         e.stopPropagation();
@@ -1591,11 +1715,14 @@ function renderWeekView(todayStr) {
     const dayEvents = getDayEvents(ds);
     const evBanners = dayEvents.map(ev => {
       const evColor = colorHex[ev.color] || colorHex.pink;
-      const safeTitle = (ev.titulo || "Evento").replace(/"/g, "&quot;");
+      const safeTitle = escHtmlCal(ev.titulo || "Evento");
       return `<div class="week-day-event" data-ev-id="${ev.id || ""}" style="background:${evColor}22;color:${evColor};border:1px solid ${evColor}55" title="${safeTitle}">${safeTitle}</div>`;
     }).join("");
-    el.innerHTML = DAYS_ES[d.getDay()] + '<br><strong style="font-size:0.95rem">' + d.getDate() + "</strong>" + evBanners;
-    el.querySelectorAll(".week-day-event").forEach(bEl => {
+    const fuera = getEventsForDate(ds).filter(e => !HOURS_CAL.includes(e.horaVal));
+    el.style.cursor = "pointer";
+    el.addEventListener("click", () => openDayDetail(ds));
+    el.innerHTML = DAYS_ES[d.getDay()] + '<br><strong style="font-size:0.95rem">' + d.getDate() + "</strong>" + evBanners + fuera.map(e => `<div class="week-day-event" data-fuera style="background:${evBg(e.status)};color:${evColor(e.status)}">${escHtmlCal((e.hora ? e.hora + " " : "") + (e.name || "Cliente"))}</div>`).join("");
+    el.querySelectorAll(".week-day-event[data-ev-id]").forEach(bEl => {
       bEl.style.cursor = "pointer";
       bEl.addEventListener("click", e => {
         e.stopPropagation();
@@ -1618,7 +1745,7 @@ function renderWeekView(todayStr) {
       let matchedEvent = null;
       getDayEvents(ds).forEach(dayEvent => {
         const isDayBlock = !dayEvent.blockType || dayEvent.blockType === "day";
-        const inHourRange = isDayBlock || h >= dayEvent.horaInicio && h < dayEvent.horaFin;
+        const inHourRange = isDayBlock || h >= dayEvent.horaInicio && h <= dayEvent.horaFin;
         if (inHourRange) {
           if (!matchedEvent) matchedEvent = dayEvent;
           const evColor = colorHex[dayEvent.color] || colorHex.pink;
@@ -1633,7 +1760,7 @@ function renderWeekView(todayStr) {
         const pill = document.createElement("div");
         pill.className = "week-event";
         pill.style.cssText = "background:" + evBg(e.status) + ";color:" + evColor(e.status) + (e.status === "cancelled" ? ";text-decoration:line-through" : "");
-        pill.textContent = e.name.split(" ")[0] + (e.plan ? " · " + e.plan.substring(0, 10) : "");
+        pill.textContent = (e.name || "Cliente").split(" ")[0] + (e.plan ? " · " + e.plan.substring(0, 10) : "");
         pill.title = e.name + " — " + e.plan + " @ " + e.hora;
         pill.addEventListener("click", ev => {
           ev.stopPropagation();
@@ -1641,16 +1768,14 @@ function renderWeekView(todayStr) {
         });
         cell.appendChild(pill);
       });
-      cell.addEventListener("click", ev => {
-        if (matchedEvent) openCalEventInfo(ds, matchedEvent.id); else openCtxMenu(ev, ds);
-      });
+      cell.addEventListener("click", () => openDayDetail(ds));
       g.appendChild(cell);
     });
   });
 }
 
 function renderDayView(todayStr) {
-  if (!calViewDay) calViewDay = todayStr;
+  if (!calViewDay) calViewDay = todayStr || toLocalDateStr(new Date);
   const [y, m, d] = calViewDay.split("-");
   const dateObj = new Date(parseInt(y), parseInt(m) - 1, parseInt(d));
   document.getElementById("calMonthLabel").textContent = DAYS_ES[dateObj.getDay()] + ", " + parseInt(d) + " de " + MONTHS_ES[parseInt(m) - 1] + " " + y;
@@ -1675,23 +1800,24 @@ function renderDayView(todayStr) {
     const blockLabel = !daySt.blockType || daySt.blockType === "day" ? "Día completo bloqueado" : `Horas bloqueadas: ${fmtH(daySt.horaInicio)} – ${fmtH(daySt.horaFin)}`;
     const banner = document.createElement("div");
     banner.style.cssText = `grid-column:1/-1;background:${evColor}18;border:1px solid ${evColor}44;border-radius:10px;padding:14px 18px;margin-bottom:14px;display:flex;align-items:flex-start;gap:12px`;
-    banner.innerHTML = `\n      <div style="width:36px;height:36px;border-radius:10px;background:${evColor}25;display:flex;align-items:center;justify-content:center;flex-shrink:0">\n        <svg viewBox="0 0 24 24" fill="none" stroke="${evColor}" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>\n      </div>\n      <div style="flex:1;min-width:0">\n        <div style="font-size:0.7rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:${evColor};margin-bottom:3px">Evento del día</div>\n        <div style="font-weight:700;font-size:1rem;color:var(--white);margin-bottom:4px">${daySt.titulo || "Evento"}</div>\n        <div style="font-size:0.78rem;color:${evColor};font-weight:600;margin-bottom:${daySt.descripcion ? "4px" : "0"}">${blockLabel}</div>\n        ${daySt.descripcion ? `<div style="font-size:0.82rem;color:var(--gray-l);line-height:1.5">${daySt.descripcion}</div>` : ""}\n      </div>\n      <button onclick="openCalEventEdit('${calViewDay}','${daySt.id || ""}')" style="background:none;border:1px solid ${evColor}55;border-radius:8px;color:${evColor};font-family:var(--font);font-size:0.76rem;font-weight:600;padding:6px 12px;cursor:pointer;white-space:nowrap;flex-shrink:0">✏ Editar</button>\n      <button onclick="openCalEventDeleteDirect('${calViewDay}','${daySt.id || ""}')" style="background:none;border:1px solid rgba(239,68,68,0.3);border-radius:8px;color:#fca5a5;font-family:var(--font);font-size:0.76rem;font-weight:600;padding:6px 12px;cursor:pointer;white-space:nowrap;flex-shrink:0;margin-left:6px">✕ Eliminar</button>`;
+    banner.innerHTML = `\n      <div style="width:36px;height:36px;border-radius:10px;background:${evColor}25;display:flex;align-items:center;justify-content:center;flex-shrink:0">\n        <svg viewBox="0 0 24 24" fill="none" stroke="${evColor}" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>\n      </div>\n      <div style="flex:1;min-width:0">\n        <div style="font-size:0.7rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:${evColor};margin-bottom:3px">Evento del día</div>\n        <div style="font-weight:700;font-size:1rem;color:var(--white);margin-bottom:4px">${escHtmlCal(daySt.titulo || "Evento")}</div>\n        <div style="font-size:0.78rem;color:${evColor};font-weight:600;margin-bottom:${daySt.descripcion ? "4px" : "0"}">${blockLabel}</div>\n        ${daySt.descripcion ? `<div style="font-size:0.82rem;color:var(--gray-l);line-height:1.5">${escHtmlCal(daySt.descripcion)}</div>` : ""}\n      </div>\n      <button onclick="openCalEventEdit('${calViewDay}','${daySt.id || ""}')" style="background:none;border:1px solid ${evColor}55;border-radius:8px;color:${evColor};font-family:var(--font);font-size:0.76rem;font-weight:600;padding:6px 12px;cursor:pointer;white-space:nowrap;flex-shrink:0">✏ Editar</button>\n      <button onclick="openCalEventDeleteDirect('${calViewDay}','${daySt.id || ""}')" style="background:none;border:1px solid rgba(239,68,68,0.3);border-radius:8px;color:#fca5a5;font-family:var(--font);font-size:0.76rem;font-weight:600;padding:6px 12px;cursor:pointer;white-space:nowrap;flex-shrink:0;margin-left:6px">✕ Eliminar</button>`;
     tl.appendChild(banner);
   });
-  HOURS_CAL.forEach((h, hi) => {
+  const fuera = evs.filter(e => !HOURS_CAL.includes(e.horaVal));
+  [ ...fuera.length ? [ null ] : [], ...HOURS_CAL ].forEach(h => {
     const tlEl = document.createElement("div");
     tlEl.className = "day-time-label";
     tlEl.style.cssText = "padding-top:14px;";
-    tlEl.textContent = HOUR_LABELS[hi];
+    tlEl.textContent = h === null ? "Otra hora" : HOUR_LABELS[HOURS_CAL.indexOf(h)];
     tl.appendChild(tlEl);
     const cell = document.createElement("div");
     cell.className = "day-slot hour-block";
-    const slotEvs = evs.filter(e => e.horaVal === h);
+    const slotEvs = h === null ? fuera : evs.filter(e => e.horaVal === h);
     slotEvs.forEach(e => {
       const ev = document.createElement("div");
       ev.className = "day-event";
       ev.style.cssText = "background:" + evBg(e.status) + ";color:" + evColor(e.status) + (e.status === "cancelled" ? ";text-decoration:line-through" : "") + ";cursor:pointer";
-      ev.innerHTML = '<div class="de-time">' + e.hora + '</div><div class="de-name">' + e.name + '</div><div class="de-plan">' + e.plan + "</div>";
+      ev.innerHTML = '<div class="de-time">' + escHtmlCal(e.hora || "Sin hora") + '</div><div class="de-name">' + escHtmlCal(e.name) + '</div><div class="de-plan">' + escHtmlCal(e.plan) + "</div>";
       ev.addEventListener("click", evt => {
         evt.stopPropagation();
         openReservaInfo(e.type, e.id);
@@ -1723,7 +1849,7 @@ function calNext() {
     state.calMonth = d.getMonth();
     state.calDay = d.getDate();
   } else if (calView === "day" && calViewDay) {
-    const d = new Date(calViewDay);
+    const d = new Date(calViewDay + "T00:00:00");
     d.setDate(d.getDate() + 1);
     calViewDay = toLocalDateStr(d);
     state.calYear = d.getFullYear();
@@ -1746,7 +1872,7 @@ function calPrev() {
     state.calMonth = d.getMonth();
     state.calDay = d.getDate();
   } else if (calView === "day" && calViewDay) {
-    const d = new Date(calViewDay);
+    const d = new Date(calViewDay + "T00:00:00");
     d.setDate(d.getDate() - 1);
     calViewDay = toLocalDateStr(d);
     state.calYear = d.getFullYear();
@@ -1759,6 +1885,7 @@ function calGoToday() {
   const now = new Date;
   state.calYear = now.getFullYear();
   state.calMonth = now.getMonth();
+  state.calDay = now.getDate();
   if (calView === "day") {
     calViewDay = toLocalDateStr(now);
   }
@@ -1775,6 +1902,7 @@ function setCalView(v) {
 }
 
 function openCalEventModal() {
+  ctxDs = calView === "day" ? calViewDay : null;
   openModal("calEventActionModal");
 }
 
@@ -1843,7 +1971,7 @@ function openReservaInfo(type, id) {
     dateLabel = DAYS_ES[dateObj.getDay()] + ", " + parseInt(d) + " de " + MONTHS_ES[parseInt(m) - 1] + " " + y;
   }
   document.getElementById("resInfoTitle").innerHTML = `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${st.color};margin-right:8px;vertical-align:middle"></span>${escHtmlCal(nombre || "Cliente")}`;
-  document.getElementById("resInfoBody").innerHTML = `\n    <div style="font-size:0.78rem;color:var(--gray-l);margin-bottom:10px">${dateLabel}${hora ? " · " + escHtmlCal(hora) : ""}</div>\n    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">\n      <span style="display:inline-block;background:rgba(233,30,140,.1);color:#e91e8c;border:1px solid rgba(233,30,140,.25);border-radius:50px;padding:2px 10px;font-size:.72rem;font-weight:600">${escHtmlCal(plan)}</span>\n      <span style="display:inline-block;background:${st.color}22;color:${st.color};border-radius:50px;padding:2px 10px;font-size:.72rem;font-weight:700">${st.label}</span>\n      <span style="display:inline-block;background:rgba(255,255,255,.06);color:var(--gray-l);border-radius:50px;padding:2px 10px;font-size:.7rem;font-weight:600">${type === "res" ? "Reserva" : "Cotización"}</span>\n    </div>\n    ${tel ? `<div style="font-size:0.82rem;color:var(--gray-l);margin-bottom:4px">📞 ${escHtmlCal(tel)}</div>` : ""}\n    ${email ? `<div style="font-size:0.82rem;color:var(--gray-l);margin-bottom:4px">✉ ${escHtmlCal(email)}</div>` : ""}\n    ${notas ? `<div style="font-size:0.85rem;color:var(--gray-l);line-height:1.6;margin-top:8px">${escHtmlCal(notas)}</div>` : ""}\n  `;
+  document.getElementById("resInfoBody").innerHTML = `\n    <div style="font-size:0.78rem;color:var(--gray-l);margin-bottom:10px">${dateLabel}${hora ? " · " + escHtmlCal(hora) : ""}</div>\n    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">\n      <span style="display:inline-block;background:rgba(233,30,140,.1);color:#e91e8c;border:1px solid rgba(233,30,140,.25);border-radius:50px;padding:2px 10px;font-size:.72rem;font-weight:600">${escHtmlCal(plan)}</span>\n      <span style="display:inline-block;background:${st.color}22;color:${st.color};border-radius:50px;padding:2px 10px;font-size:.72rem;font-weight:700">${st.label}</span>\n      <span style="display:inline-block;background:rgba(255,255,255,.06);color:var(--gray-l);border-radius:50px;padding:2px 10px;font-size:.7rem;font-weight:600">${type === "res" ? "Reserva" : "Cotización"}</span>\n    </div>\n    ${tel ? `<div style="font-size:0.82rem;color:var(--gray-l);margin-bottom:4px">📞 ${escHtmlCal(tel)}</div>` : ""}\n    ${email ? `<div style="font-size:0.82rem;color:var(--gray-l);margin-bottom:4px">✉ ${escHtmlCal(email)}</div>` : ""}\n    ${notas ? `<div style="font-size:0.85rem;color:var(--gray-l);line-height:1.6;margin-top:8px;white-space:pre-line">${escHtmlCal(notas)}</div>` : ""}\n  `;
   const link = document.getElementById("resInfoLinkBtn");
   link.href = type === "res" ? "master-reservas.html?highlight=" + encodeURIComponent(item.id) : "master-cotizaciones.html?highlight=" + encodeURIComponent(item.id);
   link.textContent = type === "res" ? "Ver en Reservas →" : "Ver en Cotizaciones →";
@@ -1870,8 +1998,8 @@ function openCalEventInfo(ds, id) {
   const [y, m, d] = ds.split("-");
   const dateObj = new Date(parseInt(y), parseInt(m) - 1, parseInt(d));
   const dateLabel = DAYS_ES[dateObj.getDay()] + ", " + parseInt(d) + " de " + MONTHS_ES[parseInt(m) - 1] + " " + y;
-  document.getElementById("calEvInfoTitle").innerHTML = `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${evColor};margin-right:8px;vertical-align:middle"></span>${ev.titulo || "Evento"}`;
-  document.getElementById("calEvInfoBody").innerHTML = `\n    <div style="font-size:0.78rem;color:var(--gray-l);margin-bottom:10px">${dateLabel}</div>\n    <div style="font-size:0.82rem;font-weight:600;color:${evColor};margin-bottom:${ev.descripcion ? "8px" : "0"}">${blockLabel}</div>\n    ${ev.descripcion ? `<div style="font-size:0.85rem;color:var(--gray-l);line-height:1.6">${ev.descripcion}</div>` : ""}\n  `;
+  document.getElementById("calEvInfoTitle").innerHTML = `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${evColor};margin-right:8px;vertical-align:middle"></span>${escHtmlCal(ev.titulo || "Evento")}`;
+  document.getElementById("calEvInfoBody").innerHTML = `\n    <div style="font-size:0.78rem;color:var(--gray-l);margin-bottom:10px">${dateLabel}</div>\n    <div style="font-size:0.82rem;font-weight:600;color:${evColor};margin-bottom:${ev.descripcion ? "8px" : "0"}">${blockLabel}</div>\n    ${ev.descripcion ? `<div style="font-size:0.85rem;color:var(--gray-l);line-height:1.6;white-space:pre-line">${escHtmlCal(ev.descripcion)}</div>` : ""}\n  `;
   document.getElementById("calEvInfoEditBtn").onclick = () => {
     closeModal("calEventInfoModal");
     openCalEventEdit(ds, ev.id);
@@ -1893,6 +2021,7 @@ function openCalEventEdit(ds, id) {
   document.getElementById("calEvDesc").value = ev.descripcion || "";
   document.getElementById("calEvEditDs").value = ds;
   document.getElementById("calEvEditId").value = ev.id || "";
+  document.getElementById("calEvDeleteBtn").style.display = "";
   const colorRadio = document.querySelector('[name="calEvColor"][value="' + (ev.color || "pink") + '"]');
   if (colorRadio) colorRadio.checked = true;
   const blockRadio = document.querySelector('[name="calEvBlockType"][value="' + (ev.blockType || "day") + '"]');
@@ -1900,8 +2029,12 @@ function openCalEventEdit(ds, id) {
   if (ev.blockType === "hours") {
     const ini = document.getElementById("calEvHoraInicio");
     const fin = document.getElementById("calEvHoraFin");
-    if (ini && ev.horaInicio != null) ini.value = ev.horaInicio;
-    if (fin && ev.horaFin != null) fin.value = ev.horaFin;
+    // Los bloqueos de cotizaciones pueden empezar o terminar fuera de las horas de la lista
+    [ [ ini, ev.horaInicio ], [ fin, ev.horaFin ] ].forEach(([sel, h]) => {
+      if (!sel || h == null) return;
+      if (![ ...sel.options ].some(o => o.value === String(h))) sel.add(new Option(horaTexto(h), h));
+      sel.value = h;
+    });
   }
   openModal("calEventFormModal");
   initBlockTypeUI();
@@ -1910,15 +2043,29 @@ function openCalEventEdit(ds, id) {
 async function openCalEventDeleteDirect(ds, id) {
   const list = getDayEvents(ds);
   const ev = id ? list.find(e => e.id === id) : list[0];
-  if (!ev) return;
-  if (!confirm(`¿Eliminar "${ev.titulo || "este evento"}"?`)) return;
-  const remaining = list.filter(e => e.id !== ev.id);
-  setDayEvents(ds, remaining);
+  if (!ev) return false;
+  if (!confirm(`¿Eliminar "${ev.titulo || "este evento"}"? Esas horas volverán a estar disponibles para tus clientes.`)) return false;
+  // Primero en Supabase, que es lo que ven los clientes; la pantalla se actualiza solo si funcionó
+  if (!await borrarEventoRemoto(ev.id)) {
+    showToast("No se pudo eliminar en Supabase. El evento sigue bloqueando ese día.", "error");
+    return false;
+  }
+  setDayEvents(ds, getDayEvents(ds).filter(e => e.id !== ev.id));
   localStorage.setItem("jans_calendar", JSON.stringify(state.calendar));
   renderCalendar();
-  if (typeof renderDayView === "function") renderDayView(); else if (typeof renderCalView === "function") renderCalView();
-  if (sbClient && ev.id) await sbClient.from("calendario").delete().eq("id", ev.id);
   showToast("Evento eliminado ✓");
+  return true;
+}
+
+async function deleteCalEventFromForm() {
+  const ds = document.getElementById("calEvEditDs").value, id = document.getElementById("calEvEditId").value;
+  if (ds && await openCalEventDeleteDirect(ds, id)) closeModal("calEventFormModal");
+}
+
+function actualizarPreviewHoras() {
+  const el = document.getElementById("calEvHoursPreview");
+  const ini = parseInt(document.getElementById("calEvHoraInicio").value, 10), fin = parseInt(document.getElementById("calEvHoraFin").value, 10);
+  el.textContent = ini < fin ? `Tus clientes no podrán elegir desde las ${horaTexto(ini)} hasta las ${horaTexto(fin)}, ambas incluidas.` : "La hora de inicio debe ser anterior a la hora de fin.";
 }
 
 function onCalEvBlockTypeChange() {
@@ -1934,6 +2081,7 @@ function onCalEvBlockTypeChange() {
 }
 
 function initBlockTypeUI() {
+  actualizarPreviewHoras();
   onCalEvBlockTypeChange();
 }
 
@@ -1957,12 +2105,12 @@ async function saveCalEvent() {
     document.getElementById("calEvFecha").focus();
     return;
   }
-  if (blockType === "hours" && horaInicio >= horaFin) {
+  if (blockType === "hours" && !(horaInicio < horaFin)) {
     showToast("La hora de inicio debe ser anterior a la hora de fin", "error");
     return;
   }
   const newDs = fecha;
-  const evId = editId || "ev_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+  const evId = editId || nuevoIdEvento();
   const evObj = {
     id: evId,
     type: "event",
@@ -1975,45 +2123,19 @@ async function saveCalEvent() {
     evObj.horaInicio = horaInicio;
     evObj.horaFin = horaFin;
   }
+  if (!await sbUpsert("calendario", filaEvento(newDs, evObj))) {
+    showToast("No se pudo guardar en Supabase. Inténtalo de nuevo.", "error");
+    return;
+  }
   if (editDs && newDs !== editDs) {
     setDayEvents(editDs, getDayEvents(editDs).filter(e => e.id !== evId));
   }
-  const list = getDayEvents(newDs).filter(e => e.id !== evId);
-  list.push(evObj);
-  setDayEvents(newDs, list);
+  setDayEvents(newDs, [ ...getDayEvents(newDs).filter(e => e.id !== evId), evObj ]);
   localStorage.setItem("jans_calendar", JSON.stringify(state.calendar));
   renderCalendar();
   closeModal("calEventFormModal");
-  const sbOk = await sbUpsert("calendario", {
-    id: evId,
-    fecha: newDs,
-    titulo: titulo,
-    notas: desc,
-    color: color,
-    block_type: blockType,
-    hora_inicio: horaInicio,
-    hora_fin: horaFin,
-    status: "evento"
-  });
-  if (!sbOk) console.warn("No se pudo guardar evento en Supabase");
   const label = blockType === "hours" ? `(${horaInicio % 12 || 12}${horaInicio < 12 ? "AM" : "PM"} – ${horaFin % 12 || 12}${horaFin < 12 ? "AM" : "PM"})` : "(día completo)";
   showToast(editDs ? newDs !== editDs ? `Evento aplazado al ${newDs} ✓` : `Evento actualizado ${label} ✓` : `Evento creado — bloqueado ${label} ✓`);
-}
-
-async function deleteCalEvent(ds) {
-  closeModal("calEventPickerModal");
-  const list = getDayEvents(ds);
-  if (!list.length) return;
-  if (!confirm(`¿Eliminar ${list.length > 1 ? "los " + list.length + " eventos" : '"' + (list[0].titulo || "este evento") + '"'} del ${ds} y liberar ese día?`)) return;
-  delete state.calendar[ds];
-  localStorage.setItem("jans_calendar", JSON.stringify(state.calendar));
-  renderCalendar();
-  if (sbClient) {
-    for (const ev of list) {
-      if (ev.id) await sbClient.from("calendario").delete().eq("id", ev.id);
-    }
-  }
-  showToast("Eventos eliminados — día liberado ✓");
 }
 
 function openCalEventPicker(mode) {
@@ -2044,7 +2166,7 @@ function openCalEventPicker(mode) {
     });
     const color = colorHex[ev.color] || colorHex.pink;
     const action = isDelete ? `openCalEventDeleteDirect('${ds}','${ev.id || ""}');closeModal('calEventPickerModal')` : `closeModal('calEventPickerModal');openCalEventEdit('${ds}','${ev.id || ""}')`;
-    return `\n      <div onclick="${action}"\n        style="display:flex;align-items:center;gap:12px;background:var(--dark);border:1px solid var(--border);border-radius:10px;padding:12px 16px;cursor:pointer;transition:all 0.18s"\n        onmouseover="this.style.borderColor='rgba(233,30,140,0.35)'" onmouseout="this.style.borderColor='var(--border)'">\n        <div style="width:12px;height:12px;border-radius:50%;background:${color};flex-shrink:0"></div>\n        <div style="flex:1;min-width:0">\n          <div style="font-weight:700;font-size:0.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ev.titulo || "Evento"}</div>\n          <div style="font-size:0.75rem;color:var(--gray-l)">${fechaFmt}</div>\n          ${ev.descripcion ? `<div style="font-size:0.73rem;color:var(--gray);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ev.descripcion}</div>` : ""}\n        </div>\n        <span style="color:${isDelete ? "#fca5a5" : "var(--pink-l)"};font-size:0.8rem;font-weight:600;flex-shrink:0">${isDelete ? "Eliminar →" : "Editar →"}</span>\n      </div>`;
+    return `\n      <div onclick="${action}"\n        style="display:flex;align-items:center;gap:12px;background:var(--dark);border:1px solid var(--border);border-radius:10px;padding:12px 16px;cursor:pointer;transition:all 0.18s"\n        onmouseover="this.style.borderColor='rgba(233,30,140,0.35)'" onmouseout="this.style.borderColor='var(--border)'">\n        <div style="width:12px;height:12px;border-radius:50%;background:${color};flex-shrink:0"></div>\n        <div style="flex:1;min-width:0">\n          <div style="font-weight:700;font-size:0.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtmlCal(ev.titulo || "Evento")}</div>\n          <div style="font-size:0.75rem;color:var(--gray-l)">${fechaFmt}</div>\n          ${ev.descripcion ? `<div style="font-size:0.73rem;color:var(--gray);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtmlCal(ev.descripcion)}</div>` : ""}\n        </div>\n        <span style="color:${isDelete ? "#fca5a5" : "var(--pink-l)"};font-size:0.8rem;font-weight:600;flex-shrink:0">${isDelete ? "Eliminar →" : "Editar →"}</span>\n      </div>`;
   }).join("");
   openModal("calEventPickerModal");
 }</script>

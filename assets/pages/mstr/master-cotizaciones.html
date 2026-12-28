@@ -21,7 +21,7 @@
 <script src="../../js/admin-guard.js"></script>
 <script src="../../js/jans-cms.js"></script>
 <script src="../../js/jans-pager.js"></script>
-<script src="../../js/jans-pdf.js"></script>
+<script src="../../js/jans-pdf.js?v=3"></script>
 <header class="topbar">
 <div style="display:flex;align-items:center;gap:12px">
 <a href="../master.html" style="display:flex;align-items:center;gap:8px;text-decoration:none">
@@ -218,9 +218,10 @@ document.addEventListener("DOMContentLoaded", () => {
             <select id="filterStatus" onchange="quotesPage=1;renderQuotesTable()" style="padding:9px 14px;background:var(--dark);border:1px solid var(--border);border-radius:9px;color:var(--white);font-family:var(--font);outline:none;">
               <option value="">Todos</option>
               <option value="pending">Pendiente</option>
-              <option value="approved">Aprobada</option>
-              <option value="booked">Reservada</option>
-              <option value="rejected">Rechazada</option>
+              <option value="confirmed">Confirmada</option>
+              <option value="completed">Completada</option>
+              <option value="postponed">Aplazada</option>
+              <option value="cancelled">Cancelada</option>
             </select>
           </div>
           <div class="table-wrap">
@@ -243,11 +244,23 @@ document.addEventListener("DOMContentLoaded", () => {
           <p>Completa los datos del cliente y selecciona los servicios</p>
         </div>
 
+        <details class="card" id="qPegarBox" style="margin-bottom:16px">
+          <summary style="cursor:pointer;font-weight:700;font-size:0.9rem">📋 Pegar formulario del cliente <span style="font-weight:400;color:var(--gray-l);font-size:0.8rem">— rellena los datos con la respuesta que te envió</span></summary>
+          <div class="field" style="margin-top:14px"><textarea id="qPegarTexto" aria-label="Respuesta del cliente" placeholder="Pega aquí el mensaje de WhatsApp o correo con el formulario completado" style="min-height:150px"></textarea></div>
+          <div class="btn-row"><button class="btn btn-pink btn-sm" onclick="rellenarDesdeFormulario()">Rellenar cotización</button></div>
+          <div id="qPegarMsg" role="status" style="display:none;margin-top:10px;font-size:0.82rem;line-height:1.6"></div>
+        </details>
+
         <div class="card">
           <span class="section-label-sm">Tipo de Cliente</span>
           <div class="radio-group" style="margin-bottom:20px">
             <div class="radio-btn selected" id="rNatural"   onclick="selectClientType('natural')">👤 Persona Natural</div>
             <div class="radio-btn"          id="rJuridica"  onclick="selectClientType('juridica')">🏢 Persona Jurídica</div>
+            <div class="radio-btn"          id="rContado"   onclick="selectClientType('contado')">💵 Cliente Contado</div>
+          </div>
+          <div id="contadoInfo" style="display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--dark);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin:-8px 0 20px;font-size:0.8rem;color:var(--gray-l)">
+            <span style="flex:1;min-width:220px">Las casillas vacías se rellenaron solas. Puedes cambiar cualquiera.</span>
+            <button class="btn btn-sm btn-outline" onclick="guardarPlantillaContado()">Guardar estos datos como predeterminados</button>
           </div>
 
           <span class="section-label-sm">Datos del Cliente</span>
@@ -278,10 +291,36 @@ document.addEventListener("DOMContentLoaded", () => {
                 <option value="">— Seleccionar —</option>
               </select>
             </div>
-            <div class="field" id="fieldPrecioEvento" style="display:none">
-              <label>Precio del Evento ($)</label>
-              <input type="number" id="qPrecioEvento" placeholder="0.00" min="0" step="0.01" onchange="updateTotal()" style="background:var(--dark);border:1px solid var(--border);border-radius:9px;color:var(--white);font-size:0.88rem;padding:10px 14px;width:100%" />
+          </div>
+          <button class="btn btn-sm btn-outline" id="btnEvento" onclick="activarEvento()">🎉 Es una cobertura de evento (por horas)</button>
+
+          <style>#fieldPrecioEvento .field { margin-bottom: 14px; }</style>
+          <div id="fieldPrecioEvento" style="display:none;background:var(--dark);border:1px solid rgba(233,30,140,0.3);border-radius:12px;padding:16px;margin-top:6px">
+            <div style="font-weight:700;font-size:0.9rem;margin-bottom:12px">🎉 Cobertura de evento</div>
+            <div class="form-row">
+              <div class="field"><label>Tipo de evento</label><input type="text" id="qEvTipo" list="qEvTipos" placeholder="Ej. Boda" oninput="recalcEvento()" />
+                <datalist id="qEvTipos"><option value="Boda"><option value="XV Años"><option value="Cumpleaños"><option value="Bautizo"><option value="Graduación"><option value="Corporativo"><option value="Baby shower"></datalist></div>
+              <div class="field"><label>Precio por hora ($) *</label><input type="number" id="qEvTarifa" min="0" step="0.01" placeholder="0.00" oninput="recalcEvento()" /></div>
             </div>
+            <div class="field"><label>Horas de cobertura *</label>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <input type="number" id="qEvHoras" min="0" step="0.5" placeholder="0" oninput="recalcEvento()" style="width:90px" />
+                <span id="qEvChips" style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-sm btn-outline" onclick="setHorasEvento(2)">2 h</button><button type="button" class="btn btn-sm btn-outline" onclick="setHorasEvento(3)">3 h</button><button type="button" class="btn btn-sm btn-outline" onclick="setHorasEvento(4)">4 h</button><button type="button" class="btn btn-sm btn-outline" onclick="setHorasEvento(5)">5 h</button><button type="button" class="btn btn-sm btn-outline" onclick="setHorasEvento(6)">6 h</button><button type="button" class="btn btn-sm btn-outline" onclick="setHorasEvento(8)">8 h</button></span>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="field"><label>Hora de inicio</label><input type="time" id="qEvInicio" oninput="document.getElementById('qTime').value=this.value;recalcEvento()" /></div>
+              <div class="field"><label>Hora de fin <span style="color:var(--gray);font-weight:400">(si la cambias, se calculan las horas)</span></label><input type="time" id="qEvFin" oninput="recalcEvento('fin')" /></div>
+            </div>
+            <div class="form-row">
+              <div class="field"><label>Transporte ($) <span style="color:var(--gray);font-weight:400">(opcional)</span></label><input type="number" id="qEvTransporte" min="0" step="0.01" placeholder="0.00" oninput="updateTotal()" /></div>
+              <div class="field"><label>Hora extra ($) <span style="color:var(--gray);font-weight:400">(opcional, solo informativa)</span></label><input type="number" id="qEvExtra" min="0" step="0.01" placeholder="0.00" oninput="recalcEvento('texto')" /></div>
+            </div>
+            <div class="field"><label>¿Qué incluye? <span style="color:var(--gray);font-weight:400">(una línea por ítem)</span></label><textarea id="qEvIncluye" placeholder="Fotos editadas&#10;Entrega digital" oninput="recalcEvento('texto')" style="min-height:80px"></textarea></div>
+            <div class="field"><label>Precio del evento ($) <span style="color:var(--gray);font-weight:400">(horas × precio por hora; puedes ajustarlo)</span></label><input type="number" id="qPrecioEvento" placeholder="0.00" min="0" step="0.01" oninput="recalcEvento('texto');updateTotal()" /></div>
+            <div style="font-size:0.75rem;color:var(--gray-l);margin-bottom:4px">Detalle que se añadirá a las notas (sale en el PDF de la cotización):</div>
+            <div id="qEvPreview" style="white-space:pre-wrap;font-size:0.8rem;line-height:1.6;color:var(--gray-l);background:var(--panel);border-radius:8px;padding:10px 12px;margin-bottom:12px"></div>
+            <button class="btn btn-sm btn-outline" onclick="guardarPlantillaEvento()">Guardar precio, horas e incluidos como predeterminados</button>
           </div>
 
           <hr class="section-divider"/>
@@ -330,7 +369,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <svg viewBox="0 0 24 24" fill="none" stroke="#e91e8c" stroke-width="1.8" width="26" height="26"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
         </div>
         <div style="font-weight:700;color:#fff;margin-bottom:6px">Persona Natural</div>
-        <div style="font-size:0.78rem;color:#999;margin-bottom:16px">Nombre, cédula, correo, fecha, lugar y hora</div>
+        <div style="font-size:0.78rem;color:#999;margin-bottom:16px">Datos de contacto, tipo de evento, fecha, lugar y horas</div>
         <button class="btn btn-pink btn-sm" style="width:100%">Copiar formulario</button>
         <div id="msgNatural" style="display:none;font-size:0.78rem;color:#86efac;margin-top:8px">✓ ¡Copiado!</div>
       </div>
@@ -646,6 +685,8 @@ async function fetchQuotes() {
           total: r.total,
           abono: parseFloat(r.abono) || 0,
           pagado: parseFloat(r.pagado) || 0,
+          metodoAbono: r.metodo_abono,
+          metodoCancelacion: r.metodo_cancelacion,
           notes: r.notes || "",
           facturaNumero: r.factura_numero || "",
           createdIso: r.created_at || "",
@@ -661,6 +702,12 @@ async function fetchQuotes() {
         const ids = new Set(mapped.map(q => q.id));
         const localById = new Map(local.map(q => [ q.id, q ]));
         mapped.forEach(q => { if (!q.facturaNumero && localById.get(q.id)?.facturaNumero) q.facturaNumero = localById.get(q.id).facturaNumero; });
+        // Sin valor en Supabase (o sin la columna todavía): se conserva lo elegido en este navegador
+        mapped.forEach(q => {
+          const l = localById.get(q.id);
+          q.metodoAbono = q.metodoAbono ?? l?.metodoAbono ?? "";
+          q.metodoCancelacion = q.metodoCancelacion ?? l?.metodoCancelacion ?? "";
+        });
         const merged = [ ...mapped, ...local.filter(q => !ids.has(q.id)) ];
         state.quotes = merged;
         localStorage.setItem("jans_quotes", JSON.stringify(merged));
@@ -702,6 +749,34 @@ async function refreshCotizacionCatalogData() {
   if (okServ) renderServiceChecks();
 }
 
+// Un color por estado, para la fila y la etiqueta
+const ESTADO_RGB = {
+  pending: "245,158,11",
+  confirmed: "59,130,246",
+  completed: "34,197,94",
+  postponed: "139,92,246",
+  cancelled: "239,68,68"
+};
+
+function estadoBase(s) {
+  return { approved: "confirmed", booked: "confirmed", rejected: "cancelled" }[s] || s || "pending";
+}
+
+function estiloFila(s) {
+  const c = ESTADO_RGB[estadoBase(s)];
+  return c ? `background:rgba(${c},0.10);box-shadow:inset 4px 0 0 rgb(${c})` : "";
+}
+
+function estiloBadge(s) {
+  const c = ESTADO_RGB[estadoBase(s)];
+  return c ? `background:rgba(${c},0.22);border:1px solid rgba(${c},0.55);color:#fff` : "";
+}
+
+function tipoClienteLabel(q) {
+  if (q.clientType === "juridica") return "Jurídica";
+  return q.clientId && q.clientId === plantillas.contado.clientId ? "Contado" : "Natural";
+}
+
 let quotesPage = 1;
 
 function quoteNumLabel(q) {
@@ -715,7 +790,7 @@ function quotesFilteredSorted() {
   const orden = document.getElementById("quotesOrden")?.value || "reg-desc";
   const filtered = state.quotes.filter(q => {
     const matchSearch = JansPager.matches(search, [ q.clientName, q.razonSocial, q.clientId, q.facturaNumero, q.numero ]);
-    const matchStatus = !filter || q.status === filter;
+    const matchStatus = !filter || estadoBase(q.status) === filter;
     return matchSearch && matchStatus;
   });
   const numOf = q => parseInt(String(q.numero || "").replace(/\D/g, ""), 10) || 0;
@@ -742,28 +817,323 @@ function renderQuotesTable() {
     tbody.innerHTML = '<tr><td colspan="8" style="color:var(--gray);text-align:center;padding:24px">' + (search || filter ? "Ninguna cotización coincide con la búsqueda o el filtro." : "Sin cotizaciones") + "</td></tr>";
     return;
   }
-  tbody.innerHTML = pg.items.map(q => `\n    <tr>\n      <td style="color:var(--gray-l);font-size:0.78rem">${escapeHtml(quoteNumLabel(q))}${q.facturaNumero ? `<div style="font-size:0.68rem;color:#86efac;margin-top:2px">Fact. #${escapeHtml(q.facturaNumero)}</div>` : ""}</td>\n      <td><div style="font-weight:600">${escapeHtml(q.clientName)}</div><div style="font-size:0.75rem;color:var(--gray-l)">${escapeHtml(q.email) || ""}</div>${q.clientId ? `<div style="font-size:0.72rem;color:var(--gray)">Céd./RUC ${escapeHtml(q.clientId)}</div>` : ""}</td>\n      <td>${q.clientType === "juridica" ? "Jurídica" : "Natural"}</td>\n      <td>${escapeHtml(q.plan) || "—"}</td>\n      <td style="font-weight:700">$${(q.total || 0).toFixed(2)}</td>\n      <td><span class="badge-status status-${q.status}">${statusLabel(q.status)}</span></td>\n      <td style="font-size:0.8rem;color:var(--gray-l)">${escapeHtml(q.createdAt) || "—"}</td>\n      <td>\n        <button class="btn btn-sm btn-outline" onclick="viewQuote('${escapeJsAttr(q.id)}')">Ver</button>\n      </td>\n    </tr>`).join("");
+  tbody.innerHTML = pg.items.map(q => `\n    <tr style="${estiloFila(q.status)}">\n      <td style="color:var(--gray-l);font-size:0.78rem">${escapeHtml(quoteNumLabel(q))}${q.facturaNumero ? `<div style="font-size:0.68rem;color:#86efac;margin-top:2px">Fact. #${escapeHtml(q.facturaNumero)}</div>` : ""}</td>\n      <td><div style="font-weight:600">${escapeHtml(q.clientName)}</div><div style="font-size:0.75rem;color:var(--gray-l)">${escapeHtml(q.email) || ""}</div>${q.clientId ? `<div style="font-size:0.72rem;color:var(--gray)">Céd./RUC ${escapeHtml(q.clientId)}</div>` : ""}</td>\n      <td>${tipoClienteLabel(q)}</td>\n      <td>${escapeHtml(q.plan) || "—"}</td>\n      <td style="font-weight:700">$${(q.total || 0).toFixed(2)}</td>\n      <td><span class="badge-status" style="${estiloBadge(q.status)}">${escapeHtml(statusLabel(q.status))}</span></td>\n      <td style="font-size:0.8rem;color:var(--gray-l)">${escapeHtml(q.createdAt) || "—"}</td>\n      <td>\n        <button class="btn btn-sm btn-outline" onclick="viewQuote('${escapeJsAttr(q.id)}')">Ver</button>\n      </td>\n    </tr>`).join("");
 }
 
 // El resumen vive en la página Dashboard; aquí no hay nada que actualizar.
 function updateDashboard() {}
 
 async function deleteQuote(id) {
-  if (!confirm("¿Eliminar esta cotización?")) return;
+  if (!confirm("¿Eliminar esta cotización? Si tenía horas bloqueadas en el calendario, se liberarán.")) return;
+  if (sbClient && !await sbDelete("cotizaciones", id)) {
+    showToast("No se pudo eliminar en Supabase. Inténtalo de nuevo.", "error");
+    return;
+  }
+  const liberado = await liberarCalendario({ id: id });
   state.quotes = state.quotes.filter(x => x.id !== id);
   localStorage.setItem("jans_quotes", JSON.stringify(state.quotes));
-  if (sbClient) await sbDelete("cotizaciones", id);
   closeModal("quoteModal");
   updateDashboard();
   renderQuotesTable();
-  showToast("Cotización eliminada", "error");
+  showToast(liberado ? "Cotización eliminada ✓" : "Cotización eliminada, pero no se pudo liberar el calendario. Revísalo en Calendario.", liberado ? "success" : "error");
+}
+
+// ── Valores predeterminados (cliente contado y cobertura de evento) ──
+const PLANTILLAS_KEY = "jans_cot_plantillas";
+
+const EVENTO = "Cobertura de Evento";
+
+let plantillas = {
+  contado: { clientName: "Cliente Contado", clientId: "CONTADO", phone: "N/A", email: "", address: "", location: "Estudio" },
+  evento: { tarifa: "", horas: "", extra: "", incluye: "" }
+};
+
+function mezclarPlantillas(d) {
+  if (!d || typeof d !== "object") return;
+  plantillas = { contado: { ...plantillas.contado, ...d.contado }, evento: { ...plantillas.evento, ...d.evento } };
+}
+
+try { mezclarPlantillas(JSON.parse(localStorage.getItem(PLANTILLAS_KEY) || "null")); } catch (e) {}
+
+async function cargarPlantillas() {
+  const d = await sbGetConfig("cotizacion_plantillas");
+  if (!d) return;
+  mezclarPlantillas(d);
+  localStorage.setItem(PLANTILLAS_KEY, JSON.stringify(plantillas));
+  renderQuotesTable();
+  if (esEvento()) aplicarPlantillaEvento();
+}
+
+async function guardarPlantillas(nombre) {
+  localStorage.setItem(PLANTILLAS_KEY, JSON.stringify(plantillas));
+  const ok = await sbSetConfig("cotizacion_plantillas", plantillas);
+  showToast(ok ? nombre + " guardados como predeterminados ✓" : "Guardado solo en este navegador: Supabase no respondió", ok ? "success" : "error");
+}
+
+const val = id => document.getElementById(id).value.trim();
+
+const CAMPOS_CONTADO = { qClientName: "clientName", qClientId: "clientId", qPhone: "phone", qEmail: "email", qAddress: "address", qLocation: "location" };
+
+// En un evento, la fecha, la hora y el lugar no son "hoy, ahora, en el estudio"
+const CAMPOS_SESION = [ "qDate", "qTime", "qLocation" ];
+
+let autoContado = {};
+
+function ahoraLocal() {
+  const d = new Date, z = n => String(n).padStart(2, "0");
+  return { fecha: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, hora: `${z(d.getHours())}:${z(d.getMinutes())}` };
 }
 
 function selectClientType(type) {
+  // Al salir de "Contado" se quita solo lo que se rellenó automáticamente y no se tocó
+  if (clientType === "contado" && type !== "contado") {
+    Object.entries(autoContado).forEach(([id, v]) => {
+      const el = document.getElementById(id);
+      if (el.value === v) el.value = "";
+    });
+    autoContado = {};
+  }
   clientType = type;
   document.getElementById("rNatural").classList.toggle("selected", type === "natural");
   document.getElementById("rJuridica").classList.toggle("selected", type === "juridica");
+  document.getElementById("rContado").classList.toggle("selected", type === "contado");
   document.getElementById("juridicaFields").style.display = type === "juridica" ? "grid" : "none";
+  document.getElementById("contadoInfo").style.display = type === "contado" ? "flex" : "none";
+  if (type === "contado") {
+    const hoy = ahoraLocal();
+    const valores = { qDate: hoy.fecha, qTime: hoy.hora };
+    Object.entries(CAMPOS_CONTADO).forEach(([id, k]) => { valores[id] = plantillas.contado[k]; });
+    if (esEvento()) CAMPOS_SESION.forEach(id => delete valores[id]);
+    Object.entries(valores).forEach(([id, v]) => {
+      const el = document.getElementById(id);
+      if (!v || el.value.trim()) return;
+      el.value = v;
+      autoContado[id] = v;
+    });
+  }
+  if (esEvento()) recalcEvento();
+}
+
+function guardarPlantillaContado() {
+  const d = {};
+  Object.entries(CAMPOS_CONTADO).forEach(([id, k]) => { d[k] = val(id); });
+  if (!d.clientName || !d.clientId || !d.phone) {
+    showToast("Nombre, cédula y teléfono no pueden quedar vacíos", "error");
+    return;
+  }
+  plantillas.contado = d;
+  guardarPlantillas("Datos de contado");
+}
+
+// ── Cobertura de evento por horas ──
+const num = v => parseFloat(v) || 0;
+
+const cent = v => Math.round(v * 100) / 100;
+
+function esEvento() {
+  return document.getElementById("qPlan")?.value === EVENTO;
+}
+
+function activarEvento() {
+  document.getElementById("qPlan").value = EVENTO;
+  toggleEventoPrecio(EVENTO);
+  updateTotal();
+}
+
+function aplicarPlantillaEvento() {
+  const e = plantillas.evento;
+  [ [ "qEvTarifa", e.tarifa ], [ "qEvHoras", e.horas ], [ "qEvExtra", e.extra ], [ "qEvIncluye", e.incluye ] ].forEach(([id, v]) => {
+    const el = document.getElementById(id);
+    if (v && !el.value) el.value = v;
+  });
+  recalcEvento();
+}
+
+function guardarPlantillaEvento() {
+  if (!num(val("qEvTarifa"))) {
+    showToast("Coloca primero el precio por hora", "error");
+    return;
+  }
+  plantillas.evento = { tarifa: val("qEvTarifa"), horas: val("qEvHoras"), extra: val("qEvExtra"), incluye: val("qEvIncluye") };
+  guardarPlantillas("Datos de evento");
+}
+
+function setHorasEvento(h) {
+  document.getElementById("qEvHoras").value = h;
+  recalcEvento();
+}
+
+const aMinutos = t => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(t || "");
+  return m ? +m[1] * 60 + +m[2] : null;
+};
+
+const deMinutos = n => {
+  const t = (Math.round(n) % 1440 + 1440) % 1440;
+  return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
+};
+
+function hora12(t) {
+  const n = aMinutos(t);
+  if (n === null) return "";
+  return (Math.floor(n / 60) % 12 || 12) + ":" + String(n % 60).padStart(2, "0") + (n < 720 ? " a.m." : " p.m.");
+}
+
+// origen: "fin" → las horas salen de la hora de fin · "texto" → no recalcula el precio
+function recalcEvento(origen) {
+  const inicioEl = document.getElementById("qEvInicio"), finEl = document.getElementById("qEvFin"), horasEl = document.getElementById("qEvHoras");
+  inicioEl.value = document.getElementById("qTime").value;
+  const ini = aMinutos(inicioEl.value);
+  if (origen === "fin") {
+    const fin = aMinutos(finEl.value);
+    // Si termina después de medianoche se cuenta hasta el día siguiente
+    if (ini !== null && fin !== null && fin !== ini) horasEl.value = cent(((fin - ini + 1440) % 1440) / 60);
+  } else if (origen !== "texto") {
+    finEl.value = ini !== null && num(horasEl.value) ? deMinutos(ini + num(horasEl.value) * 60) : "";
+  }
+  if (origen !== "texto") {
+    const precio = cent(num(horasEl.value) * num(val("qEvTarifa")));
+    document.getElementById("qPrecioEvento").value = precio ? precio.toFixed(2) : "";
+    updateTotal();
+  }
+  document.getElementById("qEvPreview").textContent = detalleEvento() || "Completa las horas para ver el detalle.";
+}
+
+function nombrePlanEvento() {
+  const h = num(val("qEvHoras")), tarifa = num(val("qEvTarifa")), precio = num(val("qPrecioEvento"));
+  const calculado = tarifa && cent(h * tarifa) === cent(precio);
+  return EVENTO + (val("qEvTipo") ? " — " + val("qEvTipo") : "") + (h ? ` (${h} h${calculado ? " × $" + tarifa.toFixed(2) : ""})` : "");
+}
+
+function detalleEvento() {
+  const h = num(val("qEvHoras"));
+  if (!h) return "";
+  const ini = val("qTime"), fin = val("qEvFin");
+  const lineas = [ `Cobertura de ${h} hora${h === 1 ? "" : "s"}` + (ini && fin ? `, de ${hora12(ini)} a ${hora12(fin)}` : "") ];
+  const incluye = val("qEvIncluye").split("\n").map(x => x.trim()).filter(Boolean);
+  if (incluye.length) lineas.push("Incluye:", ...incluye.map(x => "• " + x));
+  if (num(val("qEvExtra"))) lineas.push(`Hora extra: $${num(val("qEvExtra")).toFixed(2)}`);
+  return lineas.join("\n");
+}
+
+function extrasEvento() {
+  const t = esEvento() ? num(val("qEvTransporte")) : 0;
+  return t > 0 ? [ { name: "Transporte", price: t } ] : [];
+}
+
+// ── Pegar el formulario que respondió el cliente ──
+const MESES = [ "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre" ];
+
+const sinTildes = t => String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+function leerFecha(texto) {
+  const t = sinTildes(texto);
+  let a, m, d, x;
+  if (x = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/.exec(t)) [ , a, m, d ] = x.map(Number);
+  else if (x = /\b(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?\b/.exec(t)) [ , d, m, a ] = x.map(Number);
+  else {
+    const i = MESES.findIndex(n => new RegExp("\\b" + (n === "septiembre" ? "sep?tiembre" : n) + "\\b").test(t));
+    x = /\b(\d{1,2})\b/.exec(t);
+    if (i < 0 || !x) return "";
+    d = +x[1];
+    m = i + 1;
+    a = +(/\b(20\d{2})\b/.exec(t) || [])[1];
+  }
+  const z = n => String(n).padStart(2, "0");
+  if (a && a < 100) a += 2000;
+  if (!a) {
+    // Sin año: la próxima vez que ocurra esa fecha
+    a = +ahoraLocal().fecha.slice(0, 4);
+    if (`${a}-${z(m)}-${z(d)}` < ahoraLocal().fecha) a++;
+  }
+  const f = new Date(a, m - 1, d);
+  return f.getMonth() === m - 1 && f.getDate() === d ? `${a}-${z(m)}-${z(d)}` : "";
+}
+
+function leerHora(texto) {
+  const t = sinTildes(texto);
+  if (/medio\s?dia/.test(t)) return "12:00";
+  const x = /(\d{1,2})(?:[:.h](\d{2}))?\s*(a\.?\s?m|p\.?\s?m)?/.exec(t);
+  if (!x) return "";
+  let h = +x[1];
+  const tarde = /^p/.test(x[3] || "") || /tarde|noche/.test(t), manana = /^a/.test(x[3] || "") || /manana/.test(t);
+  // "3" a secas es ambiguo: mejor dejarlo para revisar que adivinar
+  if (!x[2] && !tarde && !manana) return "";
+  if (tarde && h < 12) h += 12;
+  if (manana && h === 12) h = 0;
+  return h < 24 && +(x[2] || 0) < 60 ? String(h).padStart(2, "0") + ":" + (x[2] || "00") : "";
+}
+
+const ETIQUETAS = [
+  [ "cedulaRep", /^cedula del representante/ ],
+  [ "nombre", /^(nombre|razon social|cliente)/ ],
+  [ "ruc", /^ruc/ ],
+  [ "dv", /^(dv|digito verificador)/ ],
+  [ "cedula", /^(cedula|pasaporte)/ ],
+  [ "correo", /^(correo|e-?mail)/ ],
+  [ "telefono", /^(telefono|celular|whatsapp|numero de (telefono|contacto))/ ],
+  [ "tipo", /^tipo de evento/ ],
+  [ "fecha", /^fecha/ ],
+  [ "lugar", /^(lugar|ubicacion|direccion del evento)/ ],
+  [ "horas", /^(horas|cantidad de horas|duracion)/ ],
+  [ "hora", /^hora/ ]
+];
+
+function leerFormulario(texto) {
+  const datos = {};
+  let actual = null;
+  texto.replace(/[*_]/g, "").split(/\r?\n/).forEach(linea => {
+    const corte = linea.indexOf(":");
+    const etiqueta = corte > 0 ? sinTildes(linea.slice(0, corte)).replace(/^[^a-z]+/, "").trim() : "";
+    const campo = etiqueta && etiqueta.length < 60 && ETIQUETAS.find(([, re]) => re.test(etiqueta));
+    if (campo) {
+      actual = campo[0];
+      datos[actual] = linea.slice(corte + 1).trim();
+    } else if (actual && !datos[actual] && linea.trim() && !/^¡?gracias/i.test(linea.trim())) {
+      datos[actual] = linea.trim();
+    }
+  });
+  return datos;
+}
+
+function rellenarDesdeFormulario() {
+  const d = leerFormulario(document.getElementById("qPegarTexto").value);
+  const msg = document.getElementById("qPegarMsg");
+  msg.style.display = "block";
+  if (!Object.values(d).some(Boolean)) {
+    msg.style.color = "#fca5a5";
+    msg.textContent = "No reconocí ningún dato. Pega el formulario completo, con sus etiquetas (Nombre:, Cédula:, Fecha…).";
+    return;
+  }
+  const revisar = [];
+  const set = (id, v) => { if (v) document.getElementById(id).value = v; };
+  selectClientType("ruc" in d ? "juridica" : "natural");
+  set("qClientName", d.nombre);
+  if (clientType === "juridica") {
+    set("qRazonSocial", d.nombre);
+    set("qDV", (d.dv || "").slice(0, 2));
+    if (d.cedulaRep) document.getElementById("qNotes").value = [ val("qNotes"), "Cédula del representante: " + d.cedulaRep ].filter(Boolean).join("\n");
+  }
+  set("qClientId", d.ruc || d.cedula);
+  set("qPhone", d.telefono);
+  set("qEmail", (/[^\s<>]+@[^\s<>]+/.exec(d.correo || "") || [])[0]);
+  set("qLocation", d.lugar);
+  const fecha = leerFecha(d.fecha || ""), hora = leerHora(d.hora || "");
+  set("qDate", fecha);
+  set("qTime", hora);
+  if (d.fecha && !fecha) revisar.push(`fecha ("${d.fecha}")`);
+  if (d.hora && !hora) revisar.push(`hora de inicio ("${d.hora}")`);
+  set("qEvTipo", d.tipo);
+  const horas = /(\d+(?:[.,]\d+)?)/.exec(d.horas || "");
+  if (horas) set("qEvHoras", horas[1].replace(",", "."));
+  else if (d.horas) revisar.push(`horas ("${d.horas}")`);
+  activarEvento();
+  [ [ "qClientName", "nombre" ], [ "qClientId", "cédula o RUC" ], [ "qPhone", "teléfono" ], [ "qDate", "fecha" ], [ "qTime", "hora de inicio" ], [ "qEvHoras", "horas" ], [ "qEvTarifa", "precio por hora" ] ].forEach(([id, n]) => {
+    if (!val(id) && !revisar.some(r => r.startsWith(n))) revisar.push(n);
+  });
+  if (!horas && !d.horas && val("qEvHoras")) revisar.push("confirmar las horas (puse tu valor habitual)");
+  msg.style.color = revisar.length ? "#fcd34d" : "#86efac";
+  msg.textContent = revisar.length ? "✓ Datos rellenados. Falta completar: " + revisar.join(", ") + "." : "✓ Datos rellenados. Revisa y guarda.";
 }
 
 function updateQPlanSelect() {
@@ -796,7 +1166,18 @@ function updateQPlanSelect() {
 
 function toggleEventoPrecio(val) {
   const field = document.getElementById("fieldPrecioEvento");
-  if (field) field.style.display = val === "Cobertura de Evento" ? "block" : "none";
+  if (!field) return;
+  const activo = val === EVENTO, estaba = field.style.display === "block";
+  field.style.display = activo ? "block" : "none";
+  document.getElementById("btnEvento").style.display = activo ? "none" : "";
+  if (activo && !estaba) {
+    CAMPOS_SESION.forEach(id => {
+      const el = document.getElementById(id);
+      if (autoContado[id] && el.value === autoContado[id]) el.value = "";
+      delete autoContado[id];
+    });
+    aplicarPlantillaEvento();
+  }
 }
 
 function renderServiceChecks() {
@@ -857,15 +1238,16 @@ function updateTotal() {
   const checks = document.querySelectorAll("#qServicesCheck input:checked");
   let addonsTotal = 0;
   let summaryHTML = "";
-  if (planName) summaryHTML += `<div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>${planName}</span><span>$${planPrice.toFixed(2)}</span></div>`;
+  const etiquetaPlan = planName === EVENTO ? nombrePlanEvento() : planName;
+  if (planName) summaryHTML += `<div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>${escapeHtml(etiquetaPlan)}</span><span>$${planPrice.toFixed(2)}</span></div>`;
   checks.forEach(c => {
     const [name, price] = c.value.split("||");
     addonsTotal += parseFloat(price);
     summaryHTML += `<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:var(--gray-l)"><span>+ ${name}</span><span>$${parseFloat(price).toFixed(2)}</span></div>`;
   });
-  customServiceItems.filter(it => it.name.trim()).forEach(it => {
+  [ ...extrasEvento(), ...customServiceItems.filter(it => it.name.trim()) ].forEach(it => {
     addonsTotal += it.price || 0;
-    summaryHTML += `<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:var(--gray-l)"><span>+ ${it.name}</span><span>$${(it.price || 0).toFixed(2)}</span></div>`;
+    summaryHTML += `<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:var(--gray-l)"><span>+ ${escapeHtml(it.name)}</span><span>$${(it.price || 0).toFixed(2)}</span></div>`;
   });
   const total = planPrice + addonsTotal;
   document.getElementById("quoteSummary").innerHTML = summaryHTML || '<span style="color:var(--gray)">Selecciona un plan para ver el resumen.</span>';
@@ -882,11 +1264,16 @@ async function saveQuote() {
   }
   const planSel = document.getElementById("qPlan");
   const planOpt = planSel.options[planSel.selectedIndex];
-  const planName = planOpt ? planOpt.value : "";
+  let planName = planOpt ? planOpt.value : "";
   let planPrice = planOpt && planOpt.dataset.price ? parseFloat(planOpt.dataset.price) : 0;
   if (planOpt && planOpt.value === "Cobertura de Evento") {
     const evPrice = parseFloat(document.getElementById("qPrecioEvento")?.value || 0);
     planPrice = evPrice;
+    if (!num(val("qEvHoras")) || !evPrice) {
+      showToast("Indica las horas y el precio del evento", "error");
+      return;
+    }
+    planName = nombrePlanEvento();
   }
   const checks = document.querySelectorAll("#qServicesCheck input:checked");
   const addons = [];
@@ -897,6 +1284,7 @@ async function saveQuote() {
       price: parseFloat(p)
     });
   });
+  addons.push(...extrasEvento());
   customServiceItems.filter(it => it.name.trim()).forEach(it => addons.push({
     name: it.name.trim(),
     price: it.price || 0
@@ -907,7 +1295,8 @@ async function saveQuote() {
   const quote = {
     id: `q_${Date.now()}`,
     numero: numero,
-    clientType: clientType,
+    // "Contado" es un atajo del formulario: en la base de datos sigue siendo persona natural
+    clientType: clientType === "juridica" ? "juridica" : "natural",
     clientName: name,
     clientId: cid,
     razonSocial: document.getElementById("qRazonSocial").value,
@@ -923,7 +1312,7 @@ async function saveQuote() {
     planPrice: planPrice,
     addons: addons,
     total: total,
-    notes: document.getElementById("qNotes").value,
+    notes: [ esEvento() ? detalleEvento() : "", val("qNotes") ].filter(Boolean).join("\n\n"),
     status: "pending",
     createdAt: function() {
       const d = new Date;
@@ -954,7 +1343,10 @@ async function saveQuote() {
       status: quote.status,
       created_at: new Date(+quote.id.slice(2) || Date.now()).toISOString()
     } ]).then(({error: error}) => {
-      if (error) console.error("Supabase cotizacion error:", error);
+      if (error) {
+        console.error("Supabase cotizacion error:", error);
+        showToast("La cotización quedó solo en este navegador: no se pudo guardar en Supabase", "error");
+      }
     });
   }
   localStorage.setItem("jans_quotes", JSON.stringify(state.quotes));
@@ -967,11 +1359,13 @@ async function saveQuote() {
 }
 
 function clearQuoteForm() {
-  [ "qClientName", "qClientId", "qRazonSocial", "qDV", "qPhone", "qEmail", "qAddress", "qDate", "qTime", "qLocation", "qNotes" ].forEach(id => {
+  [ "qClientName", "qClientId", "qRazonSocial", "qDV", "qPhone", "qEmail", "qAddress", "qDate", "qTime", "qLocation", "qNotes", "qEvTipo", "qEvTarifa", "qEvHoras", "qEvInicio", "qEvFin", "qEvTransporte", "qEvExtra", "qEvIncluye", "qPrecioEvento", "qPegarTexto" ].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = "";
   });
   document.getElementById("qPlan").value = "";
+  toggleEventoPrecio("");
+  document.getElementById("qPegarMsg").style.display = "none";
   document.querySelectorAll("#qServicesCheck input").forEach(c => c.checked = false);
   customServiceItems = [];
   renderCustomServicesList();
@@ -1049,9 +1443,9 @@ function initEventoForm() {
   if (preview) preview.textContent = EVENTO_FORM_NATURAL;
 }
 
-const EVENTO_FORM_NATURAL = `📋 COTIZACIÓN DE EVENTO — JANS PHOTOGRAPH\n\nHola, para poder prepararte una cotización personalizada, por favor completa los siguientes datos y envíanoslos de vuelta:\n\n👤 Nombre completo: \n🪪 Cédula: \n📧 Correo electrónico: \n📅 Fecha del evento: \n📍 Lugar del evento: \n🕐 Hora estimada de inicio: \n\n¡Gracias! En breve nos pondremos en contacto contigo. 📸`;
+const EVENTO_FORM_NATURAL = `📋 COTIZACIÓN DE EVENTO — JANS PHOTOGRAPH\n\nHola, para poder prepararte una cotización personalizada, por favor completa los siguientes datos y envíanoslos de vuelta:\n\n👤 Nombre completo: \n🪪 Cédula: \n📱 Teléfono: \n📧 Correo electrónico: \n🎉 Tipo de evento: \n📅 Fecha del evento: \n📍 Lugar del evento: \n🕐 Hora estimada de inicio: \n⏱️ Horas de cobertura: \n\n¡Gracias! En breve nos pondremos en contacto contigo. 📸`;
 
-const EVENTO_FORM_JURIDICA = `📋 COTIZACIÓN DE EVENTO — JANS PHOTOGRAPH\n\nHola, para poder prepararte una cotización personalizada, por favor completa los siguientes datos y envíanoslos de vuelta:\n\n👤 Nombre completo / Razón social: \n🏢 RUC: \n🔢 DV: \n🪪 Cédula del representante: \n📧 Correo electrónico: \n📅 Fecha del evento: \n📍 Lugar del evento: \n🕐 Hora estimada de inicio: \n\n¡Gracias! En breve nos pondremos en contacto contigo. 📸`;
+const EVENTO_FORM_JURIDICA = `📋 COTIZACIÓN DE EVENTO — JANS PHOTOGRAPH\n\nHola, para poder prepararte una cotización personalizada, por favor completa los siguientes datos y envíanoslos de vuelta:\n\n👤 Nombre completo / Razón social: \n🏢 RUC: \n🔢 DV: \n🪪 Cédula del representante: \n📱 Teléfono: \n📧 Correo electrónico: \n🎉 Tipo de evento: \n📅 Fecha del evento: \n📍 Lugar del evento: \n🕐 Hora estimada de inicio: \n⏱️ Horas de cobertura: \n\n¡Gracias! En breve nos pondremos en contacto contigo. 📸`;
 
 let quoteTipo = "fotografico";
 
@@ -1164,13 +1558,13 @@ function changeQuoteStatus(id, status) {
   }
   const badge = document.getElementById("qStatusBadge");
   if (badge) {
-    badge.className = "badge-status " + statusClassQ(status);
+    badge.style.cssText = estiloBadge(status);
     badge.textContent = statusLabel(status);
   }
   [ "pending", "confirmed", "completed", "postponed", "cancelled" ].forEach(function(s) {
     const classes = {
       pending: "btn-pink",
-      confirmed: "btn-green",
+      confirmed: "btn-blue",
       completed: "btn-green",
       postponed: "btn-amber",
       cancelled: "btn-red"
@@ -1178,13 +1572,42 @@ function changeQuoteStatus(id, status) {
     const btn = document.querySelector("#quoteModalBody .btn[onclick*=\"changeQuoteStatus('" + id + "','" + s + "')\"]");
     if (btn) btn.className = "btn btn-sm " + (s === status ? classes[s] : "btn-outline");
   });
+  renderQuotesTable();
+  sincronizarCalendario(q);
+}
+
+/** Quita del calendario el bloqueo de esta cotización para que el cliente pueda volver a elegir esas horas. */
+async function liberarCalendario(q) {
+  const evId = "q_" + q.id;
+  try {
+    const cal = JSON.parse(localStorage.getItem("jans_calendar") || "{}");
+    Object.keys(cal).forEach(ds => {
+      if (!Array.isArray(cal[ds])) return;
+      cal[ds] = cal[ds].filter(e => !e || e.id !== evId);
+      if (!cal[ds].length) delete cal[ds];
+    });
+    localStorage.setItem("jans_calendar", JSON.stringify(cal));
+  } catch (e) {}
+  return sbClient ? sbDelete("calendario", evId) : false;
+}
+
+/** El calendario sigue al estado: confirmada bloquea, completada se queda como está, el resto libera. */
+async function sincronizarCalendario(q) {
+  const estado = estadoBase(q.status);
+  if (estado === "completed") return;
+  if (estado === "confirmed") {
+    if (q.sessionDate && q.sessionTime) await blockCalendarForQuote(q);
+    return;
+  }
+  if (!await liberarCalendario(q)) showToast("No se pudo liberar el día en el calendario. Revísalo en Calendario.", "error");
 }
 
 async function blockCalendarForQuote(q) {
   try {
     const parts = (q.sessionTime || "0:0").split(":");
     const hh = parseInt(parts[0]) || 0;
-    const durHoras = q.eventoData?.horas || 1;
+    // Las horas del evento van en el nombre del plan: "Cobertura de Evento — Boda (4 h × $50.00)"
+    const durHoras = q.eventoData?.horas || parseFloat((/^Cobertura de Evento.*\((\d+(?:\.\d+)?) h/.exec(q.plan || "") || [])[1]) || 1;
     const fecha = q.sessionDate;
     if (!fecha) return;
     let cal = {};
@@ -1216,7 +1639,7 @@ async function blockCalendarForQuote(q) {
     cal[fecha] = list;
     localStorage.setItem("jans_calendar", JSON.stringify(cal));
     if (sbClient) {
-      await sbUpsert("calendario", {
+      const ok = await sbUpsert("calendario", {
         id: evId,
         fecha: fecha,
         titulo: titulo,
@@ -1227,6 +1650,10 @@ async function blockCalendarForQuote(q) {
         hora_fin: horaFin,
         status: "evento"
       });
+      if (!ok) {
+        showToast("No se pudo bloquear el día en el calendario", "error");
+        return;
+      }
     }
     showToast("Calendario bloqueado: " + fecha + " OK");
   } catch (e) {
@@ -1234,13 +1661,17 @@ async function blockCalendarForQuote(q) {
   }
 }
 
-async function saveQuoteChanges(id) {
-  const q = state.quotes.find(x => x.id === id);
-  if (!q) return;
-  const newTotal = parseFloat(document.getElementById("qTotalInput")?.value);
+// Pasa a la cotización lo que hay en pantalla (extras, total, abono…) y lo guarda.
+// No hace nada si el detalle abierto no es el de esta cotización.
+function aplicarCambiosModal(q) {
+  const totalEl = document.getElementById("qTotalInput");
+  if (!totalEl || totalEl.dataset.qid !== String(q.id) || !document.getElementById("quoteModal")?.classList.contains("open")) return false;
+  const newTotal = parseFloat(totalEl.value);
   if (!isNaN(newTotal)) q.total = newTotal;
   q.abono = parseFloat(document.getElementById("qAbonoInput")?.value) || 0;
   q.pagado = parseFloat(document.getElementById("qPagadoInput")?.value) || 0;
+  q.metodoAbono = document.getElementById("qMetodoAbonoInput")?.value || "";
+  q.metodoCancelacion = document.getElementById("qMetodoCancelacionInput")?.value || "";
   if (Array.isArray(window._modalExtras)) {
     q.addons = window._modalExtras.slice();
   }
@@ -1249,34 +1680,83 @@ async function saveQuoteChanges(id) {
     const [cy, cm, cd] = newCat.split("-");
     q.createdAt = parseInt(cd) + "/" + parseInt(cm) + "/" + cy;
   }
-  if (sbClient) {
-    const sbPayload = {
-      addons: JSON.stringify(q.addons || []),
-      total: q.total,
-      status: q.status,
-      abono: q.abono || 0,
-      pagado: q.pagado || 0
-    };
-    sbClient.from("cotizaciones").update(sbPayload).eq("id", id).then(({error: error}) => {
-      if (error) {
-        console.warn("sbUpdate cotizacion:", error.message);
-        if (error.message && error.message.includes("column")) {
-          sbClient.from("cotizaciones").update({
-            addons: sbPayload.addons,
-            total: sbPayload.total,
-            status: sbPayload.status
-          }).eq("id", id).then(({error: e2}) => {
-            if (e2) console.warn("sbUpdate retry:", e2.message);
-          });
-        }
-      }
-    });
-  }
-  if (q.status === "confirmed" && q.sessionDate && q.sessionTime) await blockCalendarForQuote(q);
   localStorage.setItem("jans_quotes", JSON.stringify(state.quotes));
   renderQuotesTable();
+  return true;
+}
+
+let faltanColumnasMetodo = false;
+
+const AVISO_METODOS = "Guardado, pero el método de pago solo quedó en este navegador: falta ejecutar 6-metodos-pago-cotizaciones.sql en Supabase";
+
+async function guardarCotizacionSupabase(q) {
+  faltanColumnasMetodo = false;
+  if (!sbClient) return true;
+  const base = {
+    addons: JSON.stringify(q.addons || []),
+    total: q.total,
+    status: q.status
+  };
+  try {
+    const pagos = { ...base, abono: q.abono || 0, pagado: q.pagado || 0 };
+    let {error: error} = await sbClient.from("cotizaciones").update({ ...pagos, metodo_abono: q.metodoAbono || "", metodo_cancelacion: q.metodoCancelacion || "" }).eq("id", q.id);
+    if (error && /metodo_(abono|cancelacion)/.test(error.message || "")) {
+      faltanColumnasMetodo = !!(q.metodoAbono || q.metodoCancelacion);
+      ({error: error} = await sbClient.from("cotizaciones").update(pagos).eq("id", q.id));
+    }
+    if (error && /column/.test(error.message || "")) ({error: error} = await sbClient.from("cotizaciones").update(base).eq("id", q.id));
+    if (error) console.warn("sbUpdate cotizacion:", error.message);
+    return !error;
+  } catch (e) {
+    console.warn("sbUpdate cotizacion:", e);
+    return false;
+  }
+}
+
+// Antes de generar un PDF o una factura: el documento debe coincidir con lo que se ve y con lo guardado
+async function sincronizarAntesDePDF(q) {
+  if (!aplicarCambiosModal(q)) return true;
+  if (await guardarCotizacionSupabase(q)) return true;
+  showToast("No se pudieron guardar los cambios en Supabase. No se generó el documento.", "error");
+  return false;
+}
+
+async function saveQuoteChanges(id) {
+  const q = state.quotes.find(x => x.id === id);
+  if (!q) return;
+  aplicarCambiosModal(q);
+  const ok = await guardarCotizacionSupabase(q);
+  await sincronizarCalendario(q);
+  if (!ok) {
+    showToast("No se pudo guardar en Supabase. Inténtalo de nuevo.", "error");
+    return;
+  }
   closeModal("quoteModal");
-  showToast("Cotizacion " + (q.numero || "") + " guardada ✓");
+  if (faltanColumnasMetodo) showToast(AVISO_METODOS, "error");
+  else showToast("Cotizacion " + (q.numero || "") + " guardada ✓");
+}
+
+/** Filas, subtotales y total de una cotización, iguales para el PDF y la factura. */
+function desgloseCotizacion(q, P) {
+  const num = v => parseFloat(v) || 0;
+  const cent = v => Math.round(v * 100) / 100;
+  const extras = (q.addons || []).filter(a => a && (a.name || num(a.price)));
+  const plan = num(q.planPrice), subExtras = cent(extras.reduce((s, a) => s + num(a.price), 0));
+  const total = num(q.total), abono = num(q.abono), pagado = num(q.pagado);
+  // El total se puede editar a mano: la diferencia se muestra para que la suma cuadre
+  const ajuste = cent(total - plan - subExtras);
+  const items = [];
+  if (q.plan || plan) items.push([ "Plan: " + (q.plan || "—"), plan, true ]);
+  if (extras.length) {
+    items.push({ header: "EXTRAS Y SERVICIOS ADICIONALES" });
+    extras.forEach(a => items.push([ a.name || "Servicio adicional", num(a.price) || "Gratis" ]));
+  }
+  const totals = [];
+  if (extras.length || ajuste) totals.push({ label: "Subtotal del plan:", value: P.money(plan) });
+  if (extras.length) totals.push({ label: `Subtotal de extras y servicios (${extras.length}):`, value: P.money(subExtras) });
+  if (ajuste < 0) totals.push({ label: "Descuento:", value: "-" + P.money(-ajuste), color: JansPDF.GREEN });
+  if (ajuste > 0) totals.push({ label: "Ajuste:", value: "+" + P.money(ajuste) });
+  return { items, totals, total, abono, pagado, subExtras, ajuste, pend: Math.max(0, cent(total - abono - pagado)) };
 }
 
 function sanitizeText(str) {
@@ -1305,6 +1785,12 @@ function toDateInputVal(str) {
   return "";
 }
 
+function metodoPagoField(id, label, actual) {
+  const opciones = [ "", "Yappy", "Efectivo", "Otro" ];
+  if (actual && !opciones.includes(actual)) opciones.push(actual);
+  return '<div class="field"><label>' + label + ' <span style="color:var(--gray);font-weight:400">(interno)</span></label><select id="' + id + '">' + opciones.map(o => '<option value="' + escapeHtml(o) + '"' + (o === (actual || "") ? " selected" : "") + ">" + (escapeHtml(o) || "Sin especificar") + "</option>").join("") + "</select></div>";
+}
+
 function viewQuote(id) {
   const q = state.quotes.find(x => x.id === id);
   if (!q) return;
@@ -1331,7 +1817,7 @@ function viewQuote(id) {
     };
     const cls = {
       pending: "btn-pink",
-      confirmed: "btn-green",
+      confirmed: "btn-blue",
       completed: "btn-green",
       postponed: "btn-amber",
       cancelled: "btn-red"
@@ -1405,7 +1891,7 @@ function viewQuote(id) {
     const qId = inp ? inp.dataset.qid : "";
     updateQFinancials(qId);
   }
-  document.getElementById("quoteModalBody").innerHTML = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">' + '<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase">Cliente</div>' + '<div style="font-weight:700">' + escapeHtml(q.clientName) + "</div>" + '<div style="color:var(--gray-l);font-size:0.82rem">' + (q.clientType === "juridica" ? "Juridica" : "Natural") + " - " + escapeHtml(q.clientId || "") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase">Estado</div>' + '<span id="qStatusBadge" class="badge-status ' + statusClassQ(q.status) + '">' + statusLabel(q.status) + "</span></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Telefono</div><div>' + escapeHtml(q.phone || "—") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Email</div><div>' + escapeHtml(q.email || "—") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">📋 Fecha de cotización</div>' + '<input type="date" id="qCreatedAtInput" value="' + escapeHtml(toDateInputVal(q.createdAt)) + '" style="background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:6px 10px;width:100%;outline:none;margin-top:4px" />' + "</div>" + '<div><div style="font-size:.72rem;color:var(--gray)">📸 Fecha de sesión</div><div style="font-weight:600;color:var(--pink-l)">' + escapeHtml(q.sessionDate || "—") + " " + escapeHtml(q.sessionTime || "") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Lugar</div><div>' + escapeHtml(q.location || "—") + "</div></div>" + "</div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Plan &amp; Servicios</span>' + '<div style="background:var(--dark);border-radius:10px;padding:12px 16px;margin-bottom:16px">' + '<div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:6px"><span>' + escapeHtml(q.plan || "Sin plan") + "</span><span>$" + (q.planPrice || 0).toFixed(2) + "</span></div>" + addonsPos + addonsZero + "</div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Extras &amp; Servicios Adicionales</span>' + '<div id="modalExtrasList" style="margin-bottom:12px">' + _buildExtrasHTML() + "</div>" + '<div style="background:var(--dark);border-radius:10px;padding:14px;margin-bottom:10px">' + '<div style="font-size:0.75rem;font-weight:700;color:var(--gray-l);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Desde Servicios Adicionales</div>' + '<div style="display:flex;gap:8px;align-items:center">' + '<select id="modalSASelect" style="flex:1;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none">' + modalSAOptions + "</select>" + '<button onclick="addModalSAExtra()" class="btn btn-pink btn-sm">+ Añadir</button>' + "</div></div>" + '<div style="background:var(--dark);border-radius:10px;padding:14px;margin-bottom:16px">' + '<div style="font-size:0.75rem;font-weight:700;color:var(--gray-l);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Item Personalizado</div>' + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + '<input id="modalCustomName" type="text" placeholder="Nombre del item" style="flex:1;min-width:120px;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none" />' + '<input id="modalCustomPrice" type="number" placeholder="$0.00" min="0" step="0.01" style="width:90px;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none" />' + '<button onclick="addModalCustomExtra()" class="btn btn-outline btn-sm">+ Añadir</button>' + "</div></div>" + '<div class="field" style="margin-bottom:16px"><label>Total cotizacion ($)</label>' + '<input type="number" id="qTotalInput" data-qid="' + escapeHtml(q.id) + '" min="0" step="0.01" value="' + total.toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Control Financiero</span>' + '<div class="form-row" style="margin-bottom:8px">' + '<div class="field"><label>Abono recibido ($)</label><input type="number" id="qAbonoInput" min="0" step="0.01" value="' + abono.toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + '<div class="field"><label>Pago completado ($)</label><input type="number" id="qPagadoInput" min="0" step="0.01" value="' + pagado.toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + "</div>" + '<div id="qFinancialSummary" style="background:var(--dark);border-radius:10px;padding:14px 16px;margin-bottom:16px">' + renderQFinancialSummary(total, abono, pagado, pendiente, prog) + "</div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Estado</span>' + '<div class="btn-row" style="flex-wrap:wrap;margin-bottom:8px">' + statusBtns + "</div>" + (q.notes ? '<hr class="section-divider"/><span class="section-label-sm">Notas</span><p style="color:var(--gray-l);font-size:0.88rem">' + escapeHtml(q.notes) + "</p>" : "");
+  document.getElementById("quoteModalBody").innerHTML = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">' + '<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase">Cliente</div>' + '<div style="font-weight:700">' + escapeHtml(q.clientName) + "</div>" + '<div style="color:var(--gray-l);font-size:0.82rem">' + tipoClienteLabel(q) + " - " + escapeHtml(q.clientId || "") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase">Estado</div>' + '<span id="qStatusBadge" class="badge-status" style="' + estiloBadge(q.status) + '">' + statusLabel(q.status) + "</span></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Telefono</div><div>' + escapeHtml(q.phone || "—") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Email</div><div>' + escapeHtml(q.email || "—") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">📋 Fecha de cotización</div>' + '<input type="date" id="qCreatedAtInput" value="' + escapeHtml(toDateInputVal(q.createdAt)) + '" style="background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:6px 10px;width:100%;outline:none;margin-top:4px" />' + "</div>" + '<div><div style="font-size:.72rem;color:var(--gray)">📸 Fecha de sesión</div><div style="font-weight:600;color:var(--pink-l)">' + escapeHtml(q.sessionDate || "—") + " " + escapeHtml(q.sessionTime || "") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Lugar</div><div>' + escapeHtml(q.location || "—") + "</div></div>" + "</div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Plan &amp; Servicios</span>' + '<div style="background:var(--dark);border-radius:10px;padding:12px 16px;margin-bottom:16px">' + '<div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:6px"><span>' + escapeHtml(q.plan || "Sin plan") + "</span><span>$" + (q.planPrice || 0).toFixed(2) + "</span></div>" + addonsPos + addonsZero + "</div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Extras &amp; Servicios Adicionales</span>' + '<div id="modalExtrasList" style="margin-bottom:12px">' + _buildExtrasHTML() + "</div>" + '<div style="background:var(--dark);border-radius:10px;padding:14px;margin-bottom:10px">' + '<div style="font-size:0.75rem;font-weight:700;color:var(--gray-l);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Desde Servicios Adicionales</div>' + '<div style="display:flex;gap:8px;align-items:center">' + '<select id="modalSASelect" style="flex:1;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none">' + modalSAOptions + "</select>" + '<button onclick="addModalSAExtra()" class="btn btn-pink btn-sm">+ Añadir</button>' + "</div></div>" + '<div style="background:var(--dark);border-radius:10px;padding:14px;margin-bottom:16px">' + '<div style="font-size:0.75rem;font-weight:700;color:var(--gray-l);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Item Personalizado</div>' + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + '<input id="modalCustomName" type="text" placeholder="Nombre del item" style="flex:1;min-width:120px;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none" />' + '<input id="modalCustomPrice" type="number" placeholder="$0.00" min="0" step="0.01" style="width:90px;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none" />' + '<button onclick="addModalCustomExtra()" class="btn btn-outline btn-sm">+ Añadir</button>' + "</div></div>" + '<div class="field" style="margin-bottom:16px"><label>Total cotizacion ($)</label>' + '<input type="number" id="qTotalInput" data-qid="' + escapeHtml(q.id) + '" min="0" step="0.01" value="' + total.toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Control Financiero</span>' + '<div class="form-row" style="margin-bottom:8px">' + '<div class="field"><label>Abono recibido ($)</label><input type="number" id="qAbonoInput" min="0" step="0.01" value="' + abono.toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + '<div class="field"><label>Pago completado ($)</label><input type="number" id="qPagadoInput" min="0" step="0.01" value="' + pagado.toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + "</div>" + '<div class="form-row" style="margin-bottom:8px">' + metodoPagoField("qMetodoAbonoInput", "Método de abono", q.metodoAbono) + metodoPagoField("qMetodoCancelacionInput", "Método de cancelación", q.metodoCancelacion) + "</div>" + '<div id="qFinancialSummary" style="background:var(--dark);border-radius:10px;padding:14px 16px;margin-bottom:16px">' + renderQFinancialSummary(total, abono, pagado, pendiente, prog) + "</div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Estado</span>' + '<div class="btn-row" style="flex-wrap:wrap;margin-bottom:8px">' + statusBtns + "</div>" + (q.notes ? '<hr class="section-divider"/><span class="section-label-sm">Notas</span><p style="color:var(--gray-l);font-size:0.88rem">' + escapeHtml(q.notes) + "</p>" : "");
   const fEl = document.getElementById("quoteModalFooter");
   if (fEl) fEl.innerHTML = '<button class="btn btn-pink" onclick="saveQuoteChanges(\'' + escapeJsAttr(q.id) + "')\">" + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>Guardar' + "</button>" + '<button class="btn btn-outline" onclick="generateQuotePDF(\'' + escapeJsAttr(q.id) + "')\">PDF</button>" + '<button class="btn btn-outline" onclick="generateQuoteInvoicePDF(\'' + escapeJsAttr(q.id) + "')\">Factura</button>" + '<button class="btn btn-ghost" onclick="closeModal(\'quoteModal\')">Cancelar</button>' + '<button class="btn btn-red" onclick="deleteQuote(\'' + escapeJsAttr(q.id) + "')\">Eliminar</button>";
   openModal("quoteModal");
@@ -1494,6 +1980,7 @@ function fmtFechaPDF(str) {
 async function generateQuotePDF(id) {
   const q = state.quotes.find(x => x.id === id);
   if (!q) return;
+  if (!await sincronizarAntesDePDF(q)) return;
   const comp = pdfCompanyInfo();
   const qNum = q.numero || "COT-" + String(state.quotes.indexOf(q) + 1).padStart(3, "0");
   const P = JansPDF.create({
@@ -1514,11 +2001,8 @@ async function generateQuotePDF(id) {
     [ [ "Fecha de sesión:", fmtFechaPDF(q.sessionDate) ], [ "Hora:", q.sessionTime || "—" ], [ "Plan:", q.plan || "—" ], [ "Estado:", statusLabel(q.status) ] ].concat(q.location ? [ [ "Lugar:", q.location ] ] : []),
     { labelW: 29 }
   );
-  const total = parseFloat(q.total) || 0, abono = parseFloat(q.abono) || 0, pagado = parseFloat(q.pagado) || 0;
-  const pend = Math.max(0, total - abono - pagado);
-  const items = [ [ "Plan: " + (q.plan || "—"), parseFloat(q.planPrice) || 0, true ] ];
-  (q.addons || []).filter(a => parseFloat(a.price || 0) > 0).forEach(a => items.push([ a.name || "", parseFloat(a.price || 0) ]));
-  const totals = [ { label: "Total:", value: P.money(total) } ];
+  const { items, totals, total, abono, pagado, pend } = desgloseCotizacion(q, P);
+  totals.push({ label: "Total:", value: P.money(total), big: true, color: [ 30, 30, 30 ] });
   if (abono > 0) totals.push({ label: "Abonado:", value: P.money(abono), color: JansPDF.GREEN });
   if (pagado > 0) totals.push({ label: "Pago adicional:", value: P.money(pagado), color: JansPDF.GREEN });
   totals.push({ label: "Saldo pendiente:", value: P.money(pend), big: true });
@@ -1546,6 +2030,7 @@ async function getOrAssignQuoteFactura(q) {
 async function generateQuoteInvoicePDF(id) {
   const q = state.quotes.find(x => x.id === id);
   if (!q) return;
+  if (!await sincronizarAntesDePDF(q)) return;
   const comp = pdfCompanyInfo();
   const qNum = q.numero || "COT-" + String(state.quotes.indexOf(q) + 1).padStart(3, "0");
   const facNumStr = await getOrAssignQuoteFactura(q);
@@ -1561,15 +2046,15 @@ async function generateQuoteInvoicePDF(id) {
   const right = [ [ "Fecha de sesión:", fmtFechaPDF(q.sessionDate) ], [ "Hora:", q.sessionTime || "—" ], [ "Estado:", statusLabel(q.status) ], [ "Origen:", qNum ] ];
   if (q.location) right.push([ "Lugar:", q.location ]);
   P.twoCols(left, right, { labelW: 29 });
-  const total = parseFloat(q.total) || 0, abono = parseFloat(q.abono) || 0, pagado = parseFloat(q.pagado) || 0;
-  const pend = Math.max(0, total - abono - pagado);
-  const items = [ [ q.plan || "—", parseFloat(q.planPrice) || 0, true ] ];
-  (q.addons || []).forEach(a => { if (parseFloat(a.price || 0) > 0) items.push([ a.name || "", parseFloat(a.price || 0) ]); });
-  const totals = [ { label: "Total de plan(es):", value: P.money(total) } ];
+  const { items, totals, total, abono, pagado, pend, subExtras, ajuste } = desgloseCotizacion(q, P);
+  if (totals.length) totals.push({ label: "Total:", value: P.money(total) });
   if (abono > 0) totals.push({ label: "Abono realizado:", value: P.money(abono), color: JansPDF.GREEN });
   if (pagado > 0) totals.push({ label: "Pago adicional:", value: P.money(pagado), color: JansPDF.GREEN });
   totals.push({ label: "Cancelación completa:", value: pend <= 0 ? "PAGADO EN TOTALIDAD" : "Pendiente: " + P.money(pend), color: pend <= 0 ? JansPDF.GREEN : JansPDF.PINK });
   P.table({ title: "PLANES Y SERVICIOS", items: items, totals: totals, highlight: { label: "TOTAL FACTURADO", value: P.money(total) } });
+  const stubRight = [ [ "Cliente:", q.clientName ], [ "Teléfono:", q.phone || "—" ] ];
+  if (subExtras > 0) stubRight.push([ "Adicionales:", "+" + P.money(subExtras) ]);
+  if (ajuste) stubRight.push([ ajuste < 0 ? "Descuento:" : "Ajuste:", (ajuste < 0 ? "-" : "+") + P.money(Math.abs(ajuste)) ]);
   P.invoiceClose({
     seal: "Factura que no presente sello es nula",
     thanksTitle: "Gracias por confiar en nosotros",
@@ -1577,7 +2062,8 @@ async function generateQuoteInvoicePDF(id) {
     stub: {
       title: "CONSTANCIA DE FACTURACIÓN",
       left: [ [ "Factura:", "#" + facNumStr ], [ "Origen:", qNum ], [ "Plan:", q.plan || "—" ] ],
-      right: [ [ "Cliente:", q.clientName ], [ "Teléfono:", q.phone || "—" ], [ "Total:", P.money(total) ] ]
+      right: stubRight,
+      highlight: { label: "TOTAL FACTURADO", value: P.money(total) }
     }
   });
   P.save("Factura_" + facNumStr + "_" + (q.clientName || "cliente").replace(/\s+/g, "_") + ".pdf", "Gracias por confiar en nosotros", pdfCompanyFooterLine(comp));
@@ -1658,6 +2144,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   loadPublicPlans();
   loadServAdicionales();
   updateQPlanSelect();
+  document.getElementById("qTime").addEventListener("input", () => { if (esEvento()) recalcEvento(); });
+  cargarPlantillas();
   const fq = fetchQuotes();
   refreshCotizacionCatalogData();
   initEventoForm();
