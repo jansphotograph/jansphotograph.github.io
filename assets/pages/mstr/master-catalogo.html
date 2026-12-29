@@ -105,7 +105,6 @@
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
     <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
-    <a href="master-config.html?section=recargar" class="nav-submenu-item" data-section="recargar" onclick="return navSubmenuClick(event,'recargar')">Publicación</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -145,9 +144,6 @@ function navSubmenuClick(event, section) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  (window.jansAdminReady || Promise.resolve(true)).then(ok => {
-    if (ok) setTimeout(() => generateAllShareImages(false).catch(() => {}), 2500);
-  });
   const nav = document.getElementById("masterNav");
   if (nav) nav.querySelectorAll("a:not(.nav-has-sub)").forEach(a => a.addEventListener("click", () => {
     nav.classList.remove("nav-open");
@@ -619,8 +615,8 @@ document.addEventListener("DOMContentLoaded", () => {
       <button class="modal-close" onclick="closeModal('manageCategoriesModal')">×</button>
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--dark);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:.8rem;color:var(--gray-l)">
-      <span style="flex:1;min-width:200px">🔗 <strong style="color:var(--white)">Vista previa al compartir:</strong> la imagen que aparece al enviar el enlace por WhatsApp, Facebook, etc. Elígela en 🖼 Galería, o genera las que falten.</span>
-      <button class="btn btn-sm btn-outline" id="btnGenOg" onclick="generateAllShareImages(true)">Actualizar vistas previas</button>
+      <span style="flex:1;min-width:200px">🔗 <strong style="color:var(--white)">Vista previa al compartir:</strong> la imagen que aparece al enviar el enlace por WhatsApp, Facebook, etc. Elígela en 🖼 Galería, o pulsa el botón para crearlas todas.</span>
+      <button class="btn btn-sm btn-outline" id="btnGenOg" onclick="generateAllShareImages()">Actualizar vistas previas</button>
       <div id="ogNote" style="display:none;flex-basis:100%;color:#fcd34d;line-height:1.5"></div>
     </div>
     <div id="manageCategoriesList" style="display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto"></div>
@@ -672,7 +668,7 @@ document.addEventListener("DOMContentLoaded", () => {
   <div class="modal" style="max-width:640px">
     <div class="modal-header">
       <h3 id="galleryManageTitle">Galería</h3>
-      <button class="modal-close" onclick="closeModal('galleryManageModal')">×</button>
+      <button class="modal-close" onclick="closeModal('galleryManageModal');openManageCategoriesModal()">×</button>
     </div>
     <input type="hidden" id="galleryManageSlug" />
 
@@ -1769,13 +1765,6 @@ async function setCategoryShareImage(id) {
   }
 }
 
-async function shareImageExists(key) {
-  try {
-    const r = await fetch(JansCMS.shareUrl(key), { method: "HEAD", cache: "no-store" });
-    return r.ok;
-  } catch (e) { return false; }
-}
-
 // Prueba las fotos candidatas en orden y usa la primera que cargue.
 // Devuelve "ok", "sinfoto" (ninguna existe o carga) o "error" (falló la subida)
 async function crearVistaPrevia(job) {
@@ -1784,15 +1773,16 @@ async function crearVistaPrevia(job) {
       await JansCMS.makeShareImage(siteImg(src), job.key, job.title);
       return "ok";
     } catch (e) {
+      if (e.message === "No se pudo cargar la imagen") continue;   // esa foto no existe: se prueba la siguiente
       console.warn("og", job.key, src, e.message);
-      if (e.message !== "No se pudo cargar la imagen") return "error";
+      return "error";
     }
   }
   return "sinfoto";
 }
 
-// force=false: solo crea las que faltan (se ejecuta sola al abrir el catálogo)
-async function generateAllShareImages(force) {
+// Botón "Actualizar vistas previas". Al subir la primera foto de una categoría la suya se crea sola (handleGalleryUpload).
+async function generateAllShareImages() {
   const btn = document.getElementById("btnGenOg");
   if (btn) { btn.disabled = true; btn.textContent = "Generando…"; }
   let hechas = 0;
@@ -1817,7 +1807,6 @@ async function generateAllShareImages(force) {
       srcs: [ shareChoices.home, sq.data && sq.data[0] && sq.data[0].imagen, (fotos.retratos || [])[0], ...Object.values(fotos).map(f => f[0]) ]
     });
     for (const j of jobs) {
-      if (!force && await shareImageExists(j.key)) continue;
       const r = await crearVistaPrevia(j);
       if (r === "ok") hechas++;
       else (r === "sinfoto" ? sinFoto : fallidas).push(j.nombre);
@@ -1830,7 +1819,7 @@ async function generateAllShareImages(force) {
     }
     if (fallidas.length) showToast("No se pudo crear la vista previa de: " + fallidas.join(", "), "error");
     else if (hechas) showToast(`✓ ${hechas} vista(s) previa(s) actualizada(s)`);
-    else if (force) showToast("No hay fotos disponibles para crear vistas previas", "error");
+    else showToast("No hay fotos disponibles para crear vistas previas", "error");
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = "Actualizar vistas previas"; }
   }
@@ -1874,6 +1863,8 @@ function handleGalleryUpload(file) {
     document.getElementById("galleryAddInput").value = "";
   };
   label.textContent = "Subiendo...";
+  // ¿La categoría no tiene ninguna foto que se vea? Entonces esta será también su vista previa al compartir
+  const primera = !shareChoices[slug] && ![ ...document.querySelectorAll("#galleryManageGrid img") ].some(i => !i.complete || i.naturalWidth);
   leerFoto(file, async dataUrl => {
     const id = "gal_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
     const path = await JansCMS.uploadBase64(`planes/${slug}/${id}.jpeg`, dataUrl.split(",")[1], "image/jpeg");
@@ -1903,6 +1894,7 @@ function handleGalleryUpload(file) {
     }
     listo();
     showToast("✓ Foto añadida a la galería");
+    if (primera) await crearVistaPrevia({ key: slug, title: categoriasList.find(c => c.slug === slug)?.nombre || slug, srcs: [ path ] });
   }, listo);
 }
 
@@ -2320,6 +2312,12 @@ function genServId() {
   return "srv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5);
 }
 
+/** Categorías que el usuario tiene abiertas, para no plegarlas al redibujar (null = primera vez). */
+function categoriasAbiertas(cont) {
+  const d = [ ...cont.querySelectorAll("details[data-cat]") ];
+  return d.length ? new Set(d.filter(x => x.open).map(x => x.dataset.cat)) : null;
+}
+
 function renderServAdicList() {
   const el = document.getElementById("servAdicList");
   const empty = document.getElementById("servAdicEmpty");
@@ -2342,9 +2340,10 @@ function renderServAdicList() {
       _idx: i
     });
   });
+  const abiertas = categoriasAbiertas(el);
   el.innerHTML = Object.entries(grouped).map(([cat, list], catIdx) => {
     const catVisible = getServCategoriaVisible(cat);
-    return `\n    <details class="inv-category" data-cat="${escapeHtmlCat(cat)}" ${catIdx === 0 ? "open" : ""} style="background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;${catVisible ? "" : "opacity:0.6"}">\n      <summary style="list-style:none;cursor:pointer;padding:14px 18px;display:flex;align-items:center;gap:8px;user-select:none;font-size:0.92rem;font-weight:700;color:var(--white)">\n        <svg class="inv-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" style="transition:transform 0.2s;flex-shrink:0"><polyline points="9 18 15 12 9 6"/></svg>\n        ${cat.replace(/</g, "&lt;")}\n        <span style="font-size:0.72rem;color:var(--gray-l);font-weight:400">(${list.length})</span>\n        ${catVisible ? "" : '<span style="font-size:0.68rem;color:var(--gray);font-weight:400">— oculta en la página principal</span>'}\n      </summary>\n      <div style="padding:0 18px 18px;display:flex;flex-direction:column;gap:10px">\n        ${list.map(s => {
+    return `\n    <details class="inv-category" data-cat="${escapeHtmlCat(cat)}" ${(abiertas ? abiertas.has(cat) : catIdx === 0) ? "open" : ""} style="background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;${catVisible ? "" : "opacity:0.6"}">\n      <summary style="list-style:none;cursor:pointer;padding:14px 18px;display:flex;align-items:center;gap:8px;user-select:none;font-size:0.92rem;font-weight:700;color:var(--white)">\n        <svg class="inv-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" style="transition:transform 0.2s;flex-shrink:0"><polyline points="9 18 15 12 9 6"/></svg>\n        ${cat.replace(/</g, "&lt;")}\n        <span style="font-size:0.72rem;color:var(--gray-l);font-weight:400">(${list.length})</span>\n        ${catVisible ? "" : '<span style="font-size:0.68rem;color:var(--gray);font-weight:400">— oculta en la página principal</span>'}\n      </summary>\n      <div style="padding:0 18px 18px;display:flex;flex-direction:column;gap:10px">\n        ${list.map(s => {
       const insumoNames = (s.insumos || []).map(v => {
         loadInvData();
         const inv = invItems.find(x => x.id === v.insumoId);
@@ -2853,11 +2852,12 @@ function renderInvItems() {
     if (item.categoryId && grouped[item.categoryId]) grouped[item.categoryId].items.push(item); else sinCategoria.push(item);
   });
   let html = "";
+  const abiertas = categoriasAbiertas(cont);
   Object.entries(grouped).forEach(([catId, g], idx) => {
-    html += `\n    <details class="inv-category" ${idx === 0 ? "open" : ""} style="background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden">\n      <summary style="list-style:none;cursor:pointer;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;user-select:none">\n        <span style="display:flex;align-items:center;gap:8px;font-size:0.92rem;font-weight:700;color:var(--white)">\n          <svg class="inv-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" style="transition:transform 0.2s;flex-shrink:0"><polyline points="9 18 15 12 9 6"/></svg>\n          ${g.nombre}\n          <span style="font-size:0.72rem;color:var(--gray-l);font-weight:400">(${g.items.length})</span>\n        </span>\n        <span style="display:flex;gap:4px" onclick="event.stopPropagation()">\n          <button onclick="openInvCategoryModal('${catId}')" title="Editar categoría" style="background:none;border:none;color:var(--gray);cursor:pointer;font-size:0.85rem;padding:4px 6px">✏</button>\n          <button onclick="deleteInvCategory('${catId}')" title="Eliminar categoría" style="background:none;border:none;color:#fca5a5;cursor:pointer;font-size:0.85rem;padding:4px 6px">✕</button>\n        </span>\n      </summary>\n      <div style="padding:0 18px 18px">\n        ${g.items.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,260px));gap:14px">${g.items.map(cardHtml).join("")}</div>` : '<div style="font-size:0.82rem;color:var(--gray);padding:6px 0">Sin insumos en esta categoría todavía.</div>'}\n      </div>\n    </details>`;
+    html += `\n    <details class="inv-category" data-cat="${escapeHtmlCat(catId)}" ${(abiertas ? abiertas.has(catId) : idx === 0) ? "open" : ""} style="background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden">\n      <summary style="list-style:none;cursor:pointer;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;user-select:none">\n        <span style="display:flex;align-items:center;gap:8px;font-size:0.92rem;font-weight:700;color:var(--white)">\n          <svg class="inv-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" style="transition:transform 0.2s;flex-shrink:0"><polyline points="9 18 15 12 9 6"/></svg>\n          ${g.nombre}\n          <span style="font-size:0.72rem;color:var(--gray-l);font-weight:400">(${g.items.length})</span>\n        </span>\n        <span style="display:flex;gap:4px" onclick="event.stopPropagation()">\n          <button onclick="openInvCategoryModal('${catId}')" title="Editar categoría" style="background:none;border:none;color:var(--gray);cursor:pointer;font-size:0.85rem;padding:4px 6px">✏</button>\n          <button onclick="deleteInvCategory('${catId}')" title="Eliminar categoría" style="background:none;border:none;color:#fca5a5;cursor:pointer;font-size:0.85rem;padding:4px 6px">✕</button>\n        </span>\n      </summary>\n      <div style="padding:0 18px 18px">\n        ${g.items.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,260px));gap:14px">${g.items.map(cardHtml).join("")}</div>` : '<div style="font-size:0.82rem;color:var(--gray);padding:6px 0">Sin insumos en esta categoría todavía.</div>'}\n      </div>\n    </details>`;
   });
   if (sinCategoria.length) {
-    html += `\n    <details class="inv-category" style="background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden">\n      <summary style="list-style:none;cursor:pointer;padding:14px 18px;display:flex;align-items:center;gap:8px;user-select:none;font-size:0.92rem;font-weight:700;color:var(--white)">\n        <svg class="inv-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" style="transition:transform 0.2s;flex-shrink:0"><polyline points="9 18 15 12 9 6"/></svg>\n        Sin categoría\n        <span style="font-size:0.72rem;color:var(--gray-l);font-weight:400">(${sinCategoria.length})</span>\n      </summary>\n      <div style="padding:0 18px 18px">\n        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,260px));gap:14px">${sinCategoria.map(cardHtml).join("")}</div>\n      </div>\n    </details>`;
+    html += `\n    <details class="inv-category" data-cat="" ${abiertas && abiertas.has("") ? "open" : ""} style="background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden">\n      <summary style="list-style:none;cursor:pointer;padding:14px 18px;display:flex;align-items:center;gap:8px;user-select:none;font-size:0.92rem;font-weight:700;color:var(--white)">\n        <svg class="inv-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" style="transition:transform 0.2s;flex-shrink:0"><polyline points="9 18 15 12 9 6"/></svg>\n        Sin categoría\n        <span style="font-size:0.72rem;color:var(--gray-l);font-weight:400">(${sinCategoria.length})</span>\n      </summary>\n      <div style="padding:0 18px 18px">\n        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,260px));gap:14px">${sinCategoria.map(cardHtml).join("")}</div>\n      </div>\n    </details>`;
   }
   if (!html) {
     cont.style.display = "none";

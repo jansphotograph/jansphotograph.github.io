@@ -104,7 +104,28 @@
     }
   }
 
+  /** Redibuja sin mover al usuario: conserva el desplazamiento de la tabla, el de la página y el foco. */
   function pintar() {
+    var tabla = box.querySelector(".table-wrap"), act = document.activeElement, fila = tabla && tabla.contains(act) && act.closest("tr");
+    var antes = tabla && { y: tabla.scrollTop, x: tabla.scrollLeft, borde: tabla.getBoundingClientRect().top };
+    var campo = act && (act.hasAttribute("data-ok") ? "[data-ok]" : act.tagName === "SELECT" ? "select" : "input");
+    // Tras pulsar ✓ el foco pasa al ✓ siguiente, para seguir con el teclado
+    var ids = fila ? Array.from(tabla.querySelectorAll("tr[data-id]")).map(function (t) { return t.dataset.id; }) : [];
+    if (fila) ids = campo === "[data-ok]" ? ids.slice(ids.indexOf(fila.dataset.id)) : [fila.dataset.id];
+    dibujar();
+    tabla = box.querySelector(".table-wrap");
+    if (!antes || !tabla) return;
+    tabla.scrollTop = antes.y; tabla.scrollLeft = antes.x;
+    ids.some(function (id) {
+      var el = tabla.querySelector('tr[data-id="' + id + '"] ' + campo);
+      if (el) el.focus({ preventScroll: true });
+      return el;
+    });
+    var dif = tabla.getBoundingClientRect().top - antes.borde;
+    if (dif) window.scrollBy({ top: dif, behavior: "instant" });
+  }
+
+  function dibujar() {
     var cuerpo = box.querySelector("#contCuerpo");
     if (!movs.length) { cuerpo.innerHTML = '<p class="cont-nota">No hay pagos registrados en este periodo.</p>'; return; }
     var porMetodo = METODOS.concat([""]).map(function (m) {

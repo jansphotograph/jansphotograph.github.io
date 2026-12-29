@@ -696,7 +696,6 @@ tbody tr:hover td { background: rgba(255,255,255,0.02); }
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
     <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
-    <a href="master-config.html?section=recargar" class="nav-submenu-item" data-section="recargar" onclick="return navSubmenuClick(event,'recargar')">Publicación</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -1106,6 +1105,28 @@ function getDayEvents(ds) {
   return [];
 }
 
+/** ¿Este evento es el bloqueo de horas de esta cotización? Por su id o, si es otro, por el número en el título. */
+function esBloqueoDe(ev, q) {
+  return ev.id === "q_" + q.id || !!q.numero && String(ev.titulo || "").startsWith("Cotizacion " + q.numero + " - ");
+}
+
+function bloqueoDeCotizacion(ds, idCot) {
+  const q = state.quotes.find(x => x.id === idCot);
+  return q && getDayEvents(ds).find(ev => esBloqueoDe(ev, q));
+}
+
+/** Eventos con cintillo propio. El bloqueo de una cotización de ese día no lleva: sus horas salen en el detalle de la cotización. */
+function getEventosSueltos(ds) {
+  const cots = state.quotes.filter(q => q.sessionDate === ds);
+  return getDayEvents(ds).filter(ev => !cots.some(q => esBloqueoDe(ev, q)));
+}
+
+/** Texto del cintillo de una cotización: plan y cliente. "Cobertura de Evento — Boda (4 h × $50.00)" se acorta a "Evento Boda". */
+function textoCintillo(e) {
+  const plan = String(e.plan || "").replace(/^Cobertura de Evento(?:\s*[—-]\s*)?(.*?)(?:\s*\([^)]*\))?$/, (_, t) => ("Evento " + t).trim());
+  return [ plan === "—" ? "" : plan, e.name || "Cliente" ].filter(Boolean).join(" · ");
+}
+
 function setDayEvents(ds, events) {
   if (!events || !events.length) delete state.calendar[ds]; else state.calendar[ds] = events;
 }
@@ -1212,7 +1233,7 @@ function confirmadasSinBloqueo() {
   if (!state.quotesOk || !state.calOk) return [];
   const conBloqueo = new Set(Object.values(state.calendar).flat().map(ev => ev && ev.id));
   const hoy = toLocalDateStr(new Date);
-  return state.quotes.filter(q => [ "confirmed", "approved", "booked" ].includes(q.status) && q.sessionDate >= hoy && !conBloqueo.has("q_" + q.id)).map(q => {
+  return state.quotes.filter(q => [ "confirmed", "approved", "booked" ].includes(q.status) && q.sessionDate >= hoy && !conBloqueo.has("q_" + q.id) && !bloqueoDeCotizacion(q.sessionDate, q.id)).map(q => {
     const titulo = "Cotizacion " + (q.numero || "") + " - " + q.clientName;
     const hh = parseInt(q.sessionTime, 10);
     if (isNaN(hh)) return { ds: q.sessionDate, sinHora: true, ev: { titulo: titulo + " (sin hora)" } };
@@ -1291,10 +1312,14 @@ function openDayDetail(ds) {
   const fila = (color, titulo, sub, tipo, attrs, tachado) => `<button type="button" class="cal-day-item" ${attrs}><span class="cal-day-dot" style="background:${color}"></span><span class="cal-day-txt"><strong${tachado ? ' style="text-decoration:line-through"' : ""}>${escHtmlCal(titulo)}</strong><small>${escHtmlCal(sub)}</small></span><span class="cal-day-tipo">${tipo}</span></button>`;
   const inactivos = [ "cancelled", "declined", "rejected" ];
   const citas = getEventsForDate(ds).sort((a, b) => inactivos.includes(a.status) - inactivos.includes(b.status) || a.horaVal - b.horaVal);
-  const eventos = getDayEvents(ds);
+  const eventos = getEventosSueltos(ds);
+  const bloqueo = e => {
+    const b = e.type === "quote" && bloqueoDeCotizacion(ds, e.id);
+    return !b ? "" : b.blockType === "hours" ? `Bloqueado de ${horaTexto(b.horaInicio)} a ${horaTexto(b.horaFin)}` : "Día completo bloqueado";
+  };
   document.getElementById("calDayTitle").textContent = fechaLarga(ds);
   document.getElementById("calDayBody").innerHTML = eventos.map(ev => fila(colorHex[ev.color] || colorHex.pink, ev.titulo || "Evento", ev.blockType === "hours" ? `Bloqueado de ${horaTexto(ev.horaInicio)} a ${horaTexto(ev.horaFin)}` : "Día completo bloqueado", "Evento", `data-ev="${escHtmlCal(ev.id)}"`)).join("")
-    + citas.map(e => fila(evColor(e.status), e.name || "Cliente", [ e.hora || "Sin hora", e.plan, resStatusLabel(e.status) ].filter(Boolean).join(" · "), e.type === "res" ? "Reserva" : "Cotización", `data-tipo="${e.type}" data-id="${escHtmlCal(e.id)}"`, inactivos.includes(e.status))).join("")
+    + citas.map(e => fila(evColor(e.status), e.name || "Cliente", [ e.hora || "Sin hora", e.plan, resStatusLabel(e.status), bloqueo(e) ].filter(Boolean).join(" · "), e.type === "res" ? "Reserva" : "Cotización", `data-tipo="${e.type}" data-id="${escHtmlCal(e.id)}"`, inactivos.includes(e.status))).join("")
     || '<p style="color:var(--gray-l);font-size:0.88rem;padding:8px 0">Sin eventos, reservas ni cotizaciones este día.</p>';
   document.querySelectorAll("#calDayBody .cal-day-item").forEach(b => b.addEventListener("click", () => {
     closeModal("calDayModal");
@@ -1429,7 +1454,7 @@ async function sbSetConfig(clave, valor) {
 async function sbGetConfig(clave) {
   if (!sbClient) return null;
   try {
-    const {data: data, error: error} = await sbClient.from("config_sitio").select("valor").eq("clave", clave).single();
+    const {data: data, error: error} = await sbClient.from("config_sitio").select("valor").eq("clave", clave).maybeSingle();
     if (error || !data) return null;
     return JSON.parse(data.valor);
   } catch (e) {
@@ -1683,14 +1708,14 @@ function renderMonthView(todayStr) {
     } else if (st === "available") {
       el.classList.add("available");
     }
-    const pills = evs.slice(0, 3).map(e => `<div class="ev-pill ${evClass(e.status)}" data-res-type="${e.type}" data-res-id="${escHtmlCal(e.id)}" title="${escHtmlCal(e.name + " — " + e.plan)}">${escHtmlCal((e.name || "Cliente").split(" ")[0])}</div>`).join("");
+    const pills = evs.slice(0, 3).map(e => `<div class="ev-pill ${evClass(e.status)}"${e.type === "quote" ? ' style="white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2"' : ""} data-res-type="${e.type}" data-res-id="${escHtmlCal(e.id)}" title="${escHtmlCal(e.name + " — " + e.plan)}">${escHtmlCal(e.type === "quote" ? textoCintillo(e) : (e.name || "Cliente").split(" ")[0])}</div>`).join("");
     const more = evs.length > 3 ? `<div class="ev-pill ev-pending">+${evs.length - 3}</div>` : "";
-    const evTags = dayEvents.map(ev => {
+    const evTags = getEventosSueltos(ds).map(ev => {
       const c = colorHex[ev.color] || colorHex.pink;
       const safeTitle = escHtmlCal(ev.titulo || "Evento");
       return `<div class="cal-event-tag" data-ev-id="${ev.id || ""}" style="background:${c}22;color:${c};border:1px solid ${c}55" title="${safeTitle}">${safeTitle}</div>`;
     }).join("");
-    el.innerHTML = `<span class="day-num">${d}</span><div class="cal-event-tags">${evTags}</div><div class="day-events">${pills}${more}</div>`;
+    el.innerHTML = `<span class="day-num">${d}</span><div class="cal-event-tags">${evTags}</div><div class="day-events" style="max-height:none">${pills}${more}</div>`;
     el.addEventListener("click", () => openDayDetail(ds));
     el.querySelectorAll(".cal-event-tag").forEach(tagEl => {
       tagEl.addEventListener("click", e => {
@@ -1740,8 +1765,7 @@ function renderWeekView(todayStr) {
     const ds = toLocalDateStr(d);
     const el = document.createElement("div");
     el.className = "week-header-cell" + (ds === todayStr ? " today-col" : "");
-    const dayEvents = getDayEvents(ds);
-    const evBanners = dayEvents.map(ev => {
+    const evBanners = getEventosSueltos(ds).map(ev => {
       const evColor = colorHex[ev.color] || colorHex.pink;
       const safeTitle = escHtmlCal(ev.titulo || "Evento");
       return `<div class="week-day-event" data-ev-id="${ev.id || ""}" style="background:${evColor}22;color:${evColor};border:1px solid ${evColor}55" title="${safeTitle}">${safeTitle}</div>`;
@@ -1749,7 +1773,7 @@ function renderWeekView(todayStr) {
     const fuera = getEventsForDate(ds).filter(e => !HOURS_CAL.includes(e.horaVal));
     el.style.cursor = "pointer";
     el.addEventListener("click", () => openDayDetail(ds));
-    el.innerHTML = DAYS_ES[d.getDay()] + '<br><strong style="font-size:0.95rem">' + d.getDate() + "</strong>" + evBanners + fuera.map(e => `<div class="week-day-event" data-fuera style="background:${evBg(e.status)};color:${evColor(e.status)}">${escHtmlCal((e.hora ? e.hora + " " : "") + (e.name || "Cliente"))}</div>`).join("");
+    el.innerHTML = DAYS_ES[d.getDay()] + '<br><strong style="font-size:0.95rem">' + d.getDate() + "</strong>" + evBanners + fuera.map(e => `<div class="week-day-event" data-fuera style="background:${evBg(e.status)};color:${evColor(e.status)}">${escHtmlCal((e.hora ? e.hora + " " : "") + (e.type === "quote" ? textoCintillo(e) : e.name || "Cliente"))}</div>`).join("");
     el.querySelectorAll(".week-day-event[data-ev-id]").forEach(bEl => {
       bEl.style.cursor = "pointer";
       bEl.addEventListener("click", e => {
@@ -1788,7 +1812,7 @@ function renderWeekView(todayStr) {
         const pill = document.createElement("div");
         pill.className = "week-event";
         pill.style.cssText = "background:" + evBg(e.status) + ";color:" + evColor(e.status) + (e.status === "cancelled" ? ";text-decoration:line-through" : "");
-        pill.textContent = (e.name || "Cliente").split(" ")[0] + (e.plan ? " · " + e.plan.substring(0, 10) : "");
+        pill.textContent = e.type === "quote" ? textoCintillo(e) : (e.name || "Cliente").split(" ")[0] + (e.plan ? " · " + e.plan.substring(0, 10) : "");
         pill.title = e.name + " — " + e.plan + " @ " + e.hora;
         pill.addEventListener("click", ev => {
           ev.stopPropagation();
@@ -1811,7 +1835,7 @@ function renderDayView(todayStr) {
   const evs = getEventsForDate(calViewDay);
   const tl = document.getElementById("dayTimeline");
   tl.innerHTML = "";
-  const dayEvts = getDayEvents(calViewDay);
+  const dayEvts = getEventosSueltos(calViewDay);
   dayEvts.forEach(daySt => {
     const colorHex = {
       pink: "#e91e8c",
@@ -1846,6 +1870,8 @@ function renderDayView(todayStr) {
       ev.className = "day-event";
       ev.style.cssText = "background:" + evBg(e.status) + ";color:" + evColor(e.status) + (e.status === "cancelled" ? ";text-decoration:line-through" : "") + ";cursor:pointer";
       ev.innerHTML = '<div class="de-time">' + escHtmlCal(e.hora || "Sin hora") + '</div><div class="de-name">' + escHtmlCal(e.name) + '</div><div class="de-plan">' + escHtmlCal(e.plan) + "</div>";
+      const b = e.type === "quote" && bloqueoDeCotizacion(calViewDay, e.id);
+      if (b) ev.innerHTML += '<div class="de-plan">🔒 ' + (b.blockType === "hours" ? "Bloqueado de " + horaTexto(b.horaInicio) + " a " + horaTexto(b.horaFin) : "Día completo bloqueado") + "</div>";
       ev.addEventListener("click", evt => {
         evt.stopPropagation();
         openReservaInfo(e.type, e.id);
@@ -2000,6 +2026,16 @@ function openReservaInfo(type, id) {
   }
   document.getElementById("resInfoTitle").innerHTML = `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${st.color};margin-right:8px;vertical-align:middle"></span>${escHtmlCal(nombre || "Cliente")}`;
   document.getElementById("resInfoBody").innerHTML = `\n    <div style="font-size:0.78rem;color:var(--gray-l);margin-bottom:10px">${dateLabel}${hora ? " · " + escHtmlCal(hora) : ""}</div>\n    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">\n      <span style="display:inline-block;background:rgba(233,30,140,.1);color:#e91e8c;border:1px solid rgba(233,30,140,.25);border-radius:50px;padding:2px 10px;font-size:.72rem;font-weight:600">${escHtmlCal(plan)}</span>\n      <span style="display:inline-block;background:${st.color}22;color:${st.color};border-radius:50px;padding:2px 10px;font-size:.72rem;font-weight:700">${st.label}</span>\n      <span style="display:inline-block;background:rgba(255,255,255,.06);color:var(--gray-l);border-radius:50px;padding:2px 10px;font-size:.7rem;font-weight:600">${type === "res" ? "Reserva" : "Cotización"}</span>\n    </div>\n    ${tel ? `<div style="font-size:0.82rem;color:var(--gray-l);margin-bottom:4px">📞 ${escHtmlCal(tel)}</div>` : ""}\n    ${email ? `<div style="font-size:0.82rem;color:var(--gray-l);margin-bottom:4px">✉ ${escHtmlCal(email)}</div>` : ""}\n    ${notas ? `<div style="font-size:0.85rem;color:var(--gray-l);line-height:1.6;margin-top:8px;white-space:pre-line">${escHtmlCal(notas)}</div>` : ""}\n  `;
+  if (type === "quote") {
+    const b = bloqueoDeCotizacion(fecha, item.id);
+    const caja = document.createElement("div");
+    caja.id = "resInfoBloqueo";
+    caja.style.cssText = "margin-top:12px;padding:12px 14px;background:rgba(233,30,140,.08);border:1px solid rgba(233,30,140,.25);border-radius:10px;font-size:0.84rem;color:var(--gray-l);line-height:1.5";
+    const horas = b && (b.blockType === "hours" ? `De ${horaTexto(b.horaInicio)} a ${horaTexto(b.horaFin)}` : "Día completo");
+    caja.innerHTML = `<div style="font-weight:700;color:var(--white)">🔒 Horas bloqueadas</div><div>${horas ? horas + ". Tus clientes no pueden reservar en ese horario." : "Esta cotización no bloquea ninguna hora."}</div>${horas ? '<button type="button" class="btn btn-sm btn-outline" style="margin-top:8px">Cambiar o liberar</button>' : ""}`;
+    if (horas) caja.querySelector("button").onclick = () => { closeModal("reservaInfoModal"); openCalEventInfo(fecha, b.id); };
+    document.getElementById("resInfoBody").appendChild(caja);
+  }
   const link = document.getElementById("resInfoLinkBtn");
   link.href = type === "res" ? "master-reservas.html?highlight=" + encodeURIComponent(item.id) : "master-cotizaciones.html?highlight=" + encodeURIComponent(item.id);
   link.textContent = type === "res" ? "Ver en Reservas →" : "Ver en Cotizaciones →";

@@ -102,7 +102,6 @@
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
     <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
-    <a href="master-config.html?section=recargar" class="nav-submenu-item" data-section="recargar" onclick="return navSubmenuClick(event,'recargar')">Publicación</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -176,7 +175,6 @@ document.addEventListener("DOMContentLoaded", () => {
   <button class="subnav-btn" id="btn-social" onclick="showSection('social')">Redes Sociales</button>
   <button class="subnav-btn" id="btn-config" onclick="showSection('config')">Facturas</button>
   <button class="subnav-btn" id="btn-tarifas" onclick="showSection('tarifas')">Tarifas</button>
-  <button class="subnav-btn" id="btn-recargar" onclick="showSection('recargar')">Publicación</button>
 </div>
 <div class="toast" id="toast"><span id="toastMsg"></span></div>
 <main class="main-content" style="padding-top:156px">
@@ -536,152 +534,6 @@ document.addEventListener("DOMContentLoaded", () => {
         <div id="tarifasMeta" style="font-size:0.76rem;color:var(--gray);margin-top:10px"></div>
       </div>
 </div>
-<div id="section-recargar" style="display:none">
-
-<div class="card">
-          <div class="card-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            Usuario / Contraseña de administrador
-          </div>
-          <div style="font-size:0.85rem;color:var(--gray-l);line-height:1.7;background:var(--dark);border-radius:10px;padding:16px 18px">
-            El acceso al panel ahora se gestiona con Supabase Auth (sesión real), no desde aquí.
-            Para cambiar tu contraseña o crear otro usuario administrador, hazlo desde
-            <strong style="color:var(--white)">Supabase → Authentication → Users</strong>.
-          </div>
-        </div>
-
-<div class="card">
-          <div class="card-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.37"/></svg>
-            Sincronización de Datos
-          </div>
-          <div class="btn-row">
-            <button class="btn btn-outline" onclick="exportAllJSON()">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              Exportar JSON local
-            </button>
-          </div>
-        </div>
-
-<div id="view-recargar">
-        <div class="page-header">
-          <h2>Recargar Sitio</h2>
-          <p>Fuerza a todas las páginas públicas a cargar los últimos cambios</p>
-        </div>
-
-        
-        <div class="card">
-          <div class="card-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            Sincronización Automática
-          </div>
-          <p style="font-size:0.9rem;color:var(--gray-l);line-height:1.75;margin-bottom:20px">
-            Cuando está activa, el Master revisa cada <strong style="color:var(--white)">60 segundos</strong> si hay
-            reservas nuevas (desde Supabase) o cambios publicados, y actualiza la pantalla automáticamente sin que tengas que recargar.
-          </p>
-          <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
-            <button class="btn" id="pollToggleBtn" onclick="togglePolling()">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              <span id="pollToggleLabel">Activar sincronización automática</span>
-            </button>
-            <div style="display:flex;align-items:center;gap:8px">
-              <div id="pollStatusDot" style="width:10px;height:10px;border-radius:50%;background:var(--gray);flex-shrink:0"></div>
-              <span id="pollStatusText" style="font-size:0.85rem;color:var(--gray-l)">Desactivada</span>
-            </div>
-          </div>
-          <div style="font-size:0.78rem;color:var(--gray);margin-top:12px" id="pollLastCheck"></div>
-        </div>
-
-        
-        <div class="card">
-          <div class="card-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            Limpiar Días y Horas Bloqueadas Sin Reservas
-          </div>
-          <p style="font-size:0.9rem;color:var(--gray-l);line-height:1.75;margin-bottom:20px">
-            Si un día o un horario quedó marcado como "ocupado" pero ya no tiene ninguna reserva confirmada
-            respaldándolo (por ejemplo, si confirmaste y luego regresaste una reserva a pendiente), usa este
-            botón para liberarlo. También te muestra qué horas siguen bloqueadas en este momento.
-          </p>
-          <button class="btn btn-outline" onclick="cleanupStaleCalendarDays()">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="20 6 9 17 4 12"/></svg>
-            Revisar y liberar días y horas sin reservas
-          </button>
-          <div id="cleanupResult" style="font-size:0.82rem;color:var(--gray-l);margin-top:12px"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.37"/></svg>
-            Publicar actualización
-          </div>
-          <p style="font-size:0.9rem;color:var(--gray-l);line-height:1.75;margin-bottom:24px">
-            Al presionar <strong style="color:var(--white)">Recargar Sitio</strong>, se publica una nueva versión en Supabase.
-            Todas las páginas del sitio detectan el cambio automáticamente y se recargan para mostrar
-            los últimos planes, precios, disponibilidad e imágenes.
-          </p>
-
-          <div class="field">
-            <label>Nota de actualización <span style="color:var(--gray);font-weight:400">(opcional)</span></label>
-            <input type="text" id="reloadNote" placeholder="Ej: Nuevos planes de boda, precios actualizados..." />
-          </div>
-
-          
-          <div style="background:var(--dark);border-radius:12px;padding:20px;margin-bottom:24px">
-            <div style="font-size:0.75rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--gray-l);margin-bottom:14px">Al recargar se actualizará:</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-              <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:var(--gray-l);cursor:pointer">
-                <input type="checkbox" id="chkPlanes" checked style="accent-color:var(--pink)"> Planes fotográficos
-              </label>
-              <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:var(--gray-l);cursor:pointer">
-                <input type="checkbox" id="chkPopular" checked style="accent-color:var(--pink)"> Populares marcados
-              </label>
-              <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:var(--gray-l);cursor:pointer">
-                <input type="checkbox" id="chkCalendar" checked style="accent-color:var(--pink)"> Calendario disponibilidad
-              </label>
-              <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:var(--gray-l);cursor:pointer">
-                <input type="checkbox" id="chkInstagram" checked style="accent-color:var(--pink)"> Post de Instagram
-              </label>
-              <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:var(--gray-l);cursor:pointer">
-                <input type="checkbox" id="chkYoutube" checked style="accent-color:var(--pink)"> Video de YouTube
-              </label>
-              <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:var(--gray-l);cursor:pointer">
-                <input type="checkbox" id="chkNotas" checked style="accent-color:var(--pink)"> Notas de reservas
-              </label>
-              <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:var(--gray-l);cursor:pointer">
-                <input type="checkbox" id="chkServAdic" checked style="accent-color:var(--pink)"> Servicios adicionales
-              </label>
-              <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:var(--gray-l);cursor:pointer">
-                <input type="checkbox" id="chkFaqs" checked style="accent-color:var(--pink)"> Preguntas frecuentes
-              </label>
-              <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:var(--gray-l);cursor:pointer">
-                <input type="checkbox" id="chkCompany" checked style="accent-color:var(--pink)"> Datos de empresa
-              </label>
-            </div>
-          </div>
-
-          <button class="btn btn-pink" id="btnReload" onclick="publishReload()" style="font-size:1rem;padding:14px 32px">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.37"/></svg>
-            Recargar Sitio
-          </button>
-
-          
-          <div id="reloadLog" style="margin-top:24px;display:none">
-            <div style="font-size:0.75rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--gray-l);margin-bottom:10px">Progreso</div>
-            <div id="reloadLogItems" style="display:flex;flex-direction:column;gap:6px;font-size:0.85rem"></div>
-          </div>
-        </div>
-
-        
-        <div class="card">
-          <div class="card-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            Última actualización publicada
-          </div>
-          <div id="lastReloadInfo" style="font-size:0.88rem;color:var(--gray-l)">Cargando...</div>
-        </div>
-      </div>
-</div>
 </main>
 <script>let toastTimer;
 
@@ -740,8 +592,6 @@ try {
 } catch (e) {
   console.warn("No se pudo inicializar Supabase:", e);
 }
-
-const POLL_KEY = "jans_polling_enabled";
 
 const POLL_INTERVAL_MS = 6e4;
 
@@ -1261,49 +1111,6 @@ async function saveYtLink() {
   if (ok) showToast("YouTube actualizado y publicado ✓"); else showToast("Guardado localmente — no se pudo publicar en Supabase", "error");
 }
 
-async function loadLastReloadInfo() {
-  const el = document.getElementById("lastReloadInfo");
-  if (!el) return;
-  const data = await JansCMS.getJson("version.json");
-  if (!data || !data.ts) {
-    el.textContent = "Sin publicaciones previas.";
-    return;
-  }
-  el.textContent = "";
-  const strong = document.createElement("strong");
-  strong.textContent = new Date(data.ts).toLocaleString("es-PA");
-  el.append("Última publicación: ", strong, " — " + (data.note || "Actualización general"));
-}
-
-function updatePollUI(active) {
-  const dot = document.getElementById("pollStatusDot");
-  const text = document.getElementById("pollStatusText");
-  const label = document.getElementById("pollToggleLabel");
-  const btn = document.getElementById("pollToggleBtn");
-  if (!dot) return;
-  if (active) {
-    dot.style.background = "#22c55e";
-    text.textContent = "Activa — revisando cada 60 segundos";
-    label.textContent = "Desactivar sincronización automática";
-    btn.classList.remove("btn-pink");
-    btn.classList.add("btn-outline");
-  } else {
-    dot.style.background = "var(--gray)";
-    text.textContent = "Desactivada";
-    label.textContent = "Activar sincronización automática";
-    btn.classList.remove("btn-outline");
-    btn.classList.add("btn-pink");
-  }
-}
-
-function togglePolling() {
-  if (isPollingEnabled()) stopPolling(); else startPolling();
-}
-
-function isPollingEnabled() {
-  return localStorage.getItem(POLL_KEY) === "true";
-}
-
 async function loadFacturaCounterUI() {
   const input = document.getElementById("facturaCounterInput");
   if (!input) return;
@@ -1522,7 +1329,7 @@ async function saveTarifas() {
 }
 
 function showSection(name) {
-  [ "company", "social", "config", "tarifas", "recargar" ].forEach(s => {
+  [ "company", "social", "config", "tarifas" ].forEach(s => {
     const sec = document.getElementById("section-" + s);
     const btn = document.getElementById("btn-" + s);
     if (sec) sec.style.display = s === name ? "block" : "none";
@@ -1536,7 +1343,6 @@ function showSection(name) {
     loadCotCounterUI();
     loadWebCounterUI();
   }
-  if (name === "recargar") loadLastReloadInfo();
 }
 
 
@@ -1582,197 +1388,6 @@ function handleLogout() {
   window.location.replace("../auth/auth.html");
 }
 
-
-
-async function cleanupStaleCalendarDays() {
-  const resultEl = document.getElementById("cleanupResult");
-  resultEl.textContent = "Revisando...";
-  const calData = JSON.parse(localStorage.getItem("jans_calendar") || "{}");
-  let releasedDaysCount = 0;
-  const releasedDays = [];
-  Object.keys(calData).forEach(ds => {
-    if (calData[ds] !== "booked") return;
-    const hasConfirmed = allReservas.some(r => r.fecha === ds && (r.status === "confirmed" || r.status === "completed"));
-    if (!hasConfirmed) {
-      calData[ds] = "available";
-      releasedDaysCount++;
-      releasedDays.push(ds);
-    }
-  });
-  if (releasedDaysCount > 0) {
-    localStorage.setItem("jans_calendar", JSON.stringify(calData));
-    state.calendar = calData;
-    renderCalendar?.();
-    await publicarContenido("calendar.json", calData);
-  }
-  let clearedHoursCount = 0;
-  const clearedReservas = [];
-  allReservas.forEach(r => {
-    if (r.status !== "confirmed" && r.status !== "completed" && r.blockedHours && r.blockedHours.length) {
-      r.blockedHours = [];
-      clearedHoursCount++;
-      clearedReservas.push(r);
-    }
-  });
-  if (clearedHoursCount > 0) {
-    localStorage.setItem("jans_reservas", JSON.stringify(allReservas));
-    clearedReservas.forEach(r => pushReservaToSupabase(r));
-  }
-  const todayStr = toLocalDateStr(new Date);
-  const activeBlocks = {};
-  allReservas.filter(r => (r.status === "confirmed" || r.status === "completed") && r.fecha && r.fecha >= todayStr).forEach(r => {
-    const hv = parseInt(r.horaVal);
-    if (isNaN(hv)) return;
-    if (!activeBlocks[r.fecha]) activeBlocks[r.fecha] = [];
-    for (let h = hv - 2; h <= hv + 2; h++) activeBlocks[r.fecha].push(h);
-  });
-  const summaryLines = Object.keys(activeBlocks).sort().map(ds => {
-    const hours = [ ...new Set(activeBlocks[ds]) ].sort((a, b) => a - b);
-    const hourLabels = hours.map(h => (h % 12 || 12) + (h < 12 ? "AM" : "PM"));
-    return `${ds}: ${hourLabels.join(", ")}`;
-  });
-  let msg = "";
-  if (releasedDaysCount > 0 || clearedHoursCount > 0) {
-    msg += `<div style="color:#86efac;margin-bottom:8px">✓ ${releasedDaysCount} día(s) liberado(s)${releasedDays.length ? " (" + releasedDays.join(", ") + ")" : ""} · ${clearedHoursCount} registro(s) de horas limpiados</div>`;
-  } else {
-    msg += `<div style="margin-bottom:8px">No había días ni horas huérfanas que limpiar — todo estaba al día.</div>`;
-  }
-  if (summaryLines.length) {
-    msg += `<div style="font-weight:600;color:var(--white);margin-bottom:4px">Horas actualmente bloqueadas (por reservas confirmadas):</div>`;
-    msg += summaryLines.map(l => `<div style="margin-bottom:2px">• ${l}</div>`).join("");
-  } else {
-    msg += `<div style="color:var(--gray)">No hay ninguna hora bloqueada en fechas futuras en este momento.</div>`;
-  }
-  resultEl.innerHTML = msg;
-  showToast(releasedDaysCount > 0 || clearedHoursCount > 0 ? `Limpieza completada ✓` : "Nada que limpiar ✓");
-}
-
-function exportAllJSON() {
-  const blob = new Blob([ JSON.stringify({
-    quotes: state.quotes,
-    services: state.services,
-    plans: state.plans,
-    calendar: state.calendar
-  }, null, 2) ], {
-    type: "application/json"
-  });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "jans_data_export.json";
-  a.click();
-  showToast("JSON exportado ✓");
-}
-
-async function publishReload() {
-  const btn = document.getElementById("btnReload");
-  const log = document.getElementById("reloadLog");
-  const logItems = document.getElementById("reloadLogItems");
-  const note = document.getElementById("reloadNote").value.trim() || "Actualización general";
-  btn.disabled = true;
-  btn.textContent = "Publicando...";
-  log.style.display = "block";
-  logItems.innerHTML = "";
-  function addLog(msg, ok) {
-    const el = document.createElement("div");
-    el.style.cssText = "display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:7px;background:" + (ok === true ? "rgba(34,197,94,0.1)" : ok === false ? "rgba(239,68,68,0.1)" : "rgba(255,255,255,0.05)");
-    el.style.color = ok === true ? "#86efac" : ok === false ? "#fca5a5" : "var(--gray-l)";
-    el.innerHTML = (ok === true ? "✓" : ok === false ? "✗" : "·") + " " + msg;
-    logItems.appendChild(el);
-    return el;
-  }
-  const tasks = [];
-  const versionPayload = {
-    v: Date.now(),
-    ts: (new Date).toISOString(),
-    note: note
-  };
-  const vLog = addLog("Subiendo version.json...", null);
-  const vOk = await publicarContenido("version.json", versionPayload);
-  vLog.style.background = vOk ? "rgba(34,197,94,0.1)" : "rgba(239,68,68,0.1)";
-  vLog.style.color = vOk ? "#86efac" : "#fca5a5";
-  vLog.innerHTML = (vOk ? "✓" : "✗") + " version.json — " + (vOk ? "OK" : "Error");
-  const checks = {
-    chkPlanes: {
-      label: "planes.json",
-      data: publicPlans
-    },
-    chkPopular: {
-      label: "popular.json",
-      data: (() => {
-        const m = {};
-        publicPlans.forEach(p => {
-          if (p.popular) m[p.nombre] = true;
-        });
-        return m;
-      })()
-    },
-    chkCalendar: {
-      label: "calendar.json",
-      data: state.calendar
-    },
-    chkInstagram: {
-      label: "instagram.json",
-      data: null
-    },
-    chkYoutube: {
-      label: "youtube.json",
-      data: null
-    },
-    chkNotas: {
-      label: "notas.json",
-      data: null
-    },
-    chkServAdic: {
-      label: "servicios-adicionales.json",
-      data: null
-    },
-    chkFaqs: {
-      label: "faqs.json",
-      data: null
-    },
-    chkCompany: {
-      label: "company.json",
-      data: null
-    }
-  };
-  try {
-    checks.chkInstagram.data = JSON.parse(localStorage.getItem("jans_ig_preview") || "null");
-  } catch (e) {}
-  try {
-    checks.chkYoutube.data = JSON.parse(localStorage.getItem("jans_yt_preview") || "null");
-  } catch (e) {}
-  try {
-    checks.chkNotas.data = JSON.parse(localStorage.getItem("jans_notas_reservas") || "null");
-  } catch (e) {}
-  try {
-    checks.chkServAdic.data = JSON.parse(localStorage.getItem("jans_serv_adicionales") || "null");
-  } catch (e) {}
-  try {
-    checks.chkFaqs.data = JSON.parse(localStorage.getItem("jans_faqs") || "null");
-  } catch (e) {}
-  try {
-    checks.chkCompany.data = JSON.parse(localStorage.getItem("jans_company") || "null");
-  } catch (e) {}
-  for (const [chkId, task] of Object.entries(checks)) {
-    const chk = document.getElementById(chkId);
-    if (!chk || !chk.checked) continue;
-    if (!task.data) {
-      addLog(task.label + " — sin datos locales, omitido", null);
-      continue;
-    }
-    const tLog = addLog("Subiendo " + task.label + "...", null);
-    const ok = await publicarContenido(task.label, task.data);
-    tLog.style.background = ok ? "rgba(34,197,94,0.1)" : "rgba(239,68,68,0.1)";
-    tLog.style.color = ok ? "#86efac" : "#fca5a5";
-    tLog.innerHTML = (ok ? "✓" : "✗") + " " + task.label + " — " + (ok ? "OK" : "Error");
-  }
-  addLog("¡Listo! El sitio se actualizará automáticamente.", true);
-  btn.disabled = false;
-  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.37"/></svg> Recargar Sitio';
-  document.getElementById("reloadNote").value = "";
-  loadLastReloadInfo();
-  showToast("Sitio actualizado y publicado ✓");
-}
 
 
 function loadYappyQrPreview() {
