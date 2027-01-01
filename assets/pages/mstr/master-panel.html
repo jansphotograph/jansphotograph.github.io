@@ -19,7 +19,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../../js/admin-guard.js"></script>
 <script src="../../js/jans-cms.js"></script>
-<script src="../../js/jans-contabilidad.js"></script>
+<script src="../../js/jans-pdf.js?v=3"></script>
+<script src="../../js/jans-contabilidad.js?v=2"></script>
+<script src="../../js/jans-cierre.js"></script>
 <header class="topbar">
 <div style="display:flex;align-items:center;gap:12px">
 <a href="../master.html" style="display:flex;align-items:center;gap:8px;text-decoration:none">
@@ -182,22 +184,37 @@ document.addEventListener("DOMContentLoaded", () => {
           <p>Vista general del negocio: ingresos, inventario y tendencias</p>
         </div>
 
+        <style>
+          .panel-periodo{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px 18px;margin-bottom:20px}
+          .panel-periodo label{display:flex;flex-direction:column;gap:5px;font-size:.74rem;color:var(--gray-l)}
+          .panel-periodo select,#finalizarAnioModal select{background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font:.9rem var(--font);padding:9px 12px;min-width:120px;color-scheme:dark}
+          .panel-periodo .btn{margin-left:auto}
+          .panel-nota{font-size:.76rem;color:var(--gray-l);margin:-6px 0 14px}
+          #view-panel .stat-card{min-width:0}
+          @media (max-width:560px){#view-panel .stat-value{font-size:1.3rem}.panel-periodo label{flex:1}.panel-periodo .btn{margin-left:0;width:100%;justify-content:center}}
+        </style>
+        <div class="panel-periodo" role="group" aria-label="Periodo del Panel">
+          <label>Año<select id="panelAnio" onchange="pintarPanel()"></select></label>
+          <label>Mes<select id="panelMes" onchange="pintarPanel()"></select></label>
+          <button type="button" class="btn btn-pink" onclick="abrirFinalizarAnio()">Finalizar Año</button>
+        </div>
+
         
         <div class="stats-grid">
           <div class="stat-card pink">
-            <div class="stat-label">Ingresos este mes</div>
+            <div class="stat-label" id="panelRevMonthLabel">Recibido este mes</div>
             <div class="stat-value" id="panelRevMonth">$0</div>
-            <div class="stat-sub" id="panelRevMonthSub">Confirmadas/completadas</div>
+            <div class="stat-sub" id="panelRevMonthSub"></div>
           </div>
           <div class="stat-card green">
-            <div class="stat-label">Ingresos totales</div>
+            <div class="stat-label" id="panelRevTotalLabel">Recibido en el año</div>
             <div class="stat-value" id="panelRevTotal">$0</div>
-            <div class="stat-sub">Histórico acumulado</div>
+            <div class="stat-sub" id="panelRevTotalSub"></div>
           </div>
           <div class="stat-card amber">
-            <div class="stat-label">Pendiente por cobrar</div>
+            <div class="stat-label" id="panelRevPendingLabel">Pendiente por cobrar</div>
             <div class="stat-value" id="panelRevPending">$0</div>
-            <div class="stat-sub" id="panelRevPendingSub">Saldos de reservas confirmadas</div>
+            <div class="stat-sub" id="panelRevPendingSub"></div>
           </div>
 
         </div>
@@ -217,6 +234,7 @@ document.addEventListener("DOMContentLoaded", () => {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
               Planes más solicitados
             </div>
+            <div class="panel-nota" data-periodo></div>
             <div id="panelPlansChart" style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;justify-content:center"></div>
           </div>
           <div class="card" style="margin-bottom:0">
@@ -224,6 +242,7 @@ document.addEventListener("DOMContentLoaded", () => {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
               Servicios adicionales más vendidos
             </div>
+            <div class="panel-nota" data-periodo></div>
             <div id="panelExtrasChart" style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;justify-content:center"></div>
           </div>
         </div>
@@ -259,7 +278,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <div id="panelVentasClientesLabel" style="font-size:0.82rem;font-weight:600;color:var(--gray-l);margin-bottom:10px">Clientes que adquirieron planes este mes</div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Cliente</th><th>Origen</th><th>Plan</th><th>Estado</th><th>Monto</th><th>Fecha</th></tr></thead>
+              <thead><tr><th>Cliente</th><th>Origen</th><th>Plan</th><th>Estado</th><th>Pagado</th><th>Fecha</th></tr></thead>
               <tbody id="panelVentasClientesTable"><tr><td colspan="6" style="text-align:center;color:var(--gray);padding:20px">Sin datos aún</td></tr></tbody>
             </table>
           </div>
@@ -280,9 +299,10 @@ document.addEventListener("DOMContentLoaded", () => {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg>
             Clientes Frecuentes
           </div>
+          <div class="panel-nota" data-anio></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Cliente</th><th>Reservas</th><th>Total gastado</th><th>Última visita</th></tr></thead>
+              <thead><tr><th>Cliente</th><th>Ventas</th><th>Total</th><th>Última visita</th></tr></thead>
               <tbody id="panelTopClients"><tr><td colspan="4" style="text-align:center;color:var(--gray);padding:20px">Sin datos aún</td></tr></tbody>
             </table>
           </div>
@@ -292,16 +312,31 @@ document.addEventListener("DOMContentLoaded", () => {
         <div class="card">
           <div class="card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-            Operaciones por mes (últimos 6 meses)
+            <span>Operaciones por mes <span id="panelOperacionesAnio"></span></span>
           </div>
           <div style="display:flex;gap:16px;margin-bottom:12px;font-size:0.75rem">
             <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:12px;border-radius:3px;background:linear-gradient(180deg,#e91e8c,#c71e5f);display:inline-block"></span>Reservas</span>
             <span style="display:flex;align-items:center;gap:5px"><span style="width:12px;height:12px;border-radius:3px;background:linear-gradient(180deg,#60a5fa,#3b82f6);display:inline-block"></span>Cotizaciones</span>
           </div>
-          <div id="panelMonthlyChart" style="display:flex;align-items:flex-end;gap:8px;height:160px;padding:10px 4px"></div>
+          <div id="panelMonthlyChart" style="display:flex;align-items:flex-end;gap:6px;height:180px;padding:10px 0"></div>
         </div>
       </div>
 </main>
+
+<div class="modal-overlay" id="finalizarAnioModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="finalizarAnioTitulo" style="max-width:440px">
+    <div class="modal-header">
+      <h3 id="finalizarAnioTitulo">Finalizar Año</h3>
+      <button class="modal-close" onclick="closeModal('finalizarAnioModal')" aria-label="Cerrar">×</button>
+    </div>
+    <label style="display:flex;flex-direction:column;gap:6px;font-size:.82rem;color:var(--gray-l)">Año<select id="finalizarAnioSel" onchange="resumenFinalizar()"></select></label>
+    <div id="finalizarAnioInfo" style="font-size:.86rem;color:var(--gray-l);line-height:1.6;margin:14px 0 18px"></div>
+    <div class="btn-row">
+      <button type="button" class="btn btn-pink" id="finalizarAnioBtn" onclick="finalizarAnio()">Descargar PDF</button>
+      <button type="button" class="btn btn-outline" onclick="closeModal('finalizarAnioModal')">Cancelar</button>
+    </div>
+  </div>
+</div>
 <script>let toastTimer;
 
 const SESSION_KEY = "jans_master_auth";
@@ -395,7 +430,7 @@ const CAT_LABELS = {
   todos: "Todas las categorías"
 };
 
-const CHART_COLORS = [ "#e91e8c", "#c2176d", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7", "#ec4899", "#14b8a6" ];
+const CHART_COLORS = [ "#e91e8c", "#3b82f6", "#f59e0b", "#22c55e", "#a855f7", "#14b8a6", "#ef4444", "#94a3b8" ];
 
 function escapeHtml(str) {
   return String(str === null || str === undefined ? "" : str).replace(/[&<>"']/g, m => ({
@@ -407,48 +442,12 @@ function escapeHtml(str) {
   }[m]));
 }
 
-let allReservas = [];
+// Ventas y pagos ya ordenados y sin duplicados: los entrega JansContabilidad
+let datos = { ventas: [], pagos: [], error: "" };
 
-let state = {
-  quotes: []
-};
-
-function loadReservasLocal() {
-  try {
-    const raw = localStorage.getItem("jans_reservas");
-    if (!raw) {
-      allReservas = [];
-      return;
-    }
-    try {
-      allReservas = JSON.parse(raw);
-    } catch (e) {
-      allReservas = [];
-    }
-  } catch (e) {
-    allReservas = [];
-  }
-  let changed = false;
-  allReservas.forEach(r => {
-    if (r.abono === undefined) {
-      r.abono = 0;
-      changed = true;
-    }
-  });
-  if (changed) localStorage.setItem("jans_reservas", JSON.stringify(allReservas));
-}
-
-function resTotal(r) {
-  const base = r.totalManual !== undefined && r.totalManual !== null && r.totalManual !== "" ? parseFloat(r.totalManual) || 0 : resPlanPrice(r);
-  const extras = resExtrasTotal(r);
-  const personasExtra = parseFloat(r.costoPersonas) || 0;
-  const exterior = (parseFloat(r.costoExterior) || 0) + (parseFloat(r.costoTransporte) || 0);
-  return base + extras + personasExtra + exterior;
-}
-
-function resPendiente(r) {
-  return Math.max(0, resTotal(r) - resAbono(r) - resCancelado(r));
-}
+const el = id => document.getElementById(id);
+const dos = n => String(n).padStart(2, "0");
+const nombreMes = clave => JansContabilidad.MESES[+clave.slice(5, 7) - 1].toLowerCase() + " " + clave.slice(0, 4);
 
 function buildDonutChart(data, opts) {
   opts = opts || {};
@@ -474,357 +473,160 @@ function buildDonutChart(data, opts) {
   return svg + legend;
 }
 
-function parseCreatedAt(str) {
-  if (!str) return null;
-  if (/^\d{4}-\d{2}-\d{2}/.test(str)) return new Date(str);
-  const parts = str.split("/");
-  if (parts.length === 3) return new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
-  return new Date(str);
+/** Cuenta nombres repetidos y los deja listos para buildDonutChart. */
+function dona(nombres) {
+  return buildDonutChart(JansCierre.contar(nombres).slice(0, 8).map((d, i) => ({ label: d.nombre, value: d.n, color: CHART_COLORS[i % CHART_COLORS.length] })));
+}
+const planesDe = ventas => ventas.map(v => v.planCorto);
+const extrasDe = ventas => ventas.flatMap(v => v.extras.map(e => e.nombre));
+
+/** Año y mes elegidos arriba. clave = "2026-12", o "2026" si es todo el año. */
+function periodoPanel() {
+  const anio = el("panelAnio").value, mes = +el("panelMes").value;
+  return { anio, mes, clave: mes ? anio + "-" + dos(mes) : anio, texto: mes ? nombreMes(anio + "-" + dos(mes)) : "todo el año " + anio };
 }
 
-function updatePanelAdministrativo() {
-  loadReservasLocal();
-  const activeRes = allReservas.filter(r => r.status !== "deleted");
-  const activeQ = state.quotes || [];
-  const now = typeof todayPanama === "function" ? todayPanama() : new Date;
-  const thisMonth = now.getMonth(), thisYear = now.getFullYear();
-  const billR = activeRes.filter(r => r.status === "confirmed" || r.status === "completed");
-  const billQ = activeQ.filter(q => q.status === "confirmed" || q.status === "completed");
-  const compRM = activeRes.filter(r => {
-    if (r.status !== "completed") return false;
-    const d = parseCreatedAt(r.createdAt);
-    return d && d.getMonth() === thisMonth && d.getFullYear() === thisYear;
-  });
-  const confRM = activeRes.filter(r => {
-    if (r.status !== "confirmed") return false;
-    const d = parseCreatedAt(r.createdAt);
-    return d && d.getMonth() === thisMonth && d.getFullYear() === thisYear;
-  });
-  const compQM = activeQ.filter(q => {
-    if (q.status !== "completed") return false;
-    const d = parseCreatedAt(q.createdAt);
-    return d && d.getMonth() === thisMonth && d.getFullYear() === thisYear;
-  });
-  const confQM = activeQ.filter(q => {
-    if (q.status !== "confirmed") return false;
-    const d = parseCreatedAt(q.createdAt);
-    return d && d.getMonth() === thisMonth && d.getFullYear() === thisYear;
-  });
-  const revMonth = compRM.reduce((s, r) => s + resTotal(r), 0) + confRM.reduce((s, r) => s + (parseFloat(r.abono) || 0) + (parseFloat(r.cancelado) || 0), 0) + compQM.reduce((s, q) => s + (parseFloat(q.total) || 0), 0) + confQM.reduce((s, q) => s + (parseFloat(q.abono) || 0) + (parseFloat(q.pagado) || 0), 0);
-  const validR = activeRes.filter(r => r.status !== "cancelled");
-  const validQ = activeQ.filter(q => q.status !== "cancelled");
-  const revTotal = validR.reduce((s, r) => s + resTotal(r), 0) + validQ.reduce((s, q) => s + (parseFloat(q.total) || 0), 0);
-  const pendR = activeRes.filter(r => r.status === "confirmed" || r.status === "pending");
-  const pendQ = activeQ.filter(q => q.status === "confirmed" || q.status === "pending");
-  const revPend = pendR.reduce((s, r) => s + resPendiente(r), 0) + pendQ.reduce((s, q) => s + Math.max(0, (parseFloat(q.total) || 0) - (parseFloat(q.abono) || 0) - (parseFloat(q.pagado) || 0)), 0);
-  const pendCount = pendR.filter(r => resPendiente(r) > 0).length + pendQ.filter(q => Math.max(0, (parseFloat(q.total) || 0) - (parseFloat(q.abono) || 0) - (parseFloat(q.pagado) || 0)) > 0).length;
-  const el = id => document.getElementById(id);
-  if (el("panelRevMonth")) el("panelRevMonth").textContent = "$" + revMonth.toFixed(2);
-  if (el("panelRevMonthSub")) el("panelRevMonthSub").textContent = compRM.length + confRM.length + compQM.length + confQM.length + " sesion(es) este mes";
-  if (el("panelRevTotal")) el("panelRevTotal").textContent = "$" + revTotal.toFixed(2);
-  if (el("panelRevPending")) el("panelRevPending").textContent = "$" + revPend.toFixed(2);
-  if (el("panelRevPendingSub")) el("panelRevPendingSub").textContent = "De " + pendCount + " sesion(es)";
-  const planCounts = {};
-  [ ...activeRes, ...activeQ ].forEach(x => {
-    const p = x.plan;
-    if (!p) return;
-    const c = p.replace(/\s*\(\$[\d.,]+\)\s*$/, "").trim();
-    planCounts[c] = (planCounts[c] || 0) + 1;
-  });
-  if (el("panelPlansChart")) el("panelPlansChart").innerHTML = buildDonutChart(Object.entries(planCounts).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, value], i) => ({
-    label: label,
-    value: value,
-    color: CHART_COLORS[i % CHART_COLORS.length]
-  })));
-  const extraCounts = {};
-  activeRes.forEach(r => (r.extras || []).forEach(e => {
-    if (e.nombre) extraCounts[e.nombre] = (extraCounts[e.nombre] || 0) + 1;
-  }));
-  activeQ.forEach(q => (q.addons || []).filter(a => a.price > 0).forEach(a => {
-    if (a.name) extraCounts[a.name] = (extraCounts[a.name] || 0) + 1;
-  }));
-  if (el("panelExtrasChart")) el("panelExtrasChart").innerHTML = buildDonutChart(Object.entries(extraCounts).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, value], i) => ({
-    label: label,
-    value: value,
-    color: CHART_COLORS[i % CHART_COLORS.length]
-  })));
-  const invEl = el("panelInventoryStatus");
-  if (invEl) invEl.innerHTML = '<div style="color:var(--gray);font-size:0.85rem">Inventario disponible en el módulo de catálogo.</div>';
-  const clientMap = {};
-  activeRes.forEach(r => {
-    const k = r.tel || r.nombre;
-    if (!clientMap[k]) clientMap[k] = {
-      nombre: r.nombre,
-      count: 0,
-      total: 0,
-      lastDate: ""
-    };
-    clientMap[k].count++;
-    clientMap[k].total += resTotal(r);
-    if ((r.fecha || "") > clientMap[k].lastDate) clientMap[k].lastDate = r.fecha;
-  });
-  activeQ.forEach(q => {
-    const k = (q.phone || q.clientName || q.email || "").trim();
-    if (!k) return;
-    if (!clientMap[k]) clientMap[k] = {
-      nombre: q.clientName || "—",
-      count: 0,
-      total: 0,
-      lastDate: ""
-    };
-    clientMap[k].count++;
-    clientMap[k].total += parseFloat(q.total) || 0;
-    if ((q.sessionDate || "") > clientMap[k].lastDate) clientMap[k].lastDate = q.sessionDate;
-  });
-  const topClients = Object.values(clientMap).sort((a, b) => b.count - a.count).slice(0, 8);
-  if (el("panelTopClients")) el("panelTopClients").innerHTML = topClients.length ? topClients.map(c => '<tr><td style="font-weight:600">' + escapeHtml(c.nombre) + "</td><td>" + c.count + '</td><td style="font-weight:700;color:var(--pink-l)">$' + c.total.toFixed(2) + '</td><td style="color:var(--gray-l);font-size:0.85rem">' + escapeHtml(c.lastDate || "—") + "</td></tr>").join("") : '<tr><td colspan="4" style="text-align:center;color:var(--gray);padding:20px">Sin datos aun</td></tr>';
-  const months = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(thisYear, thisMonth - i, 1);
-    months.push({
-      year: d.getFullYear(),
-      month: d.getMonth(),
-      label: d.toLocaleDateString("es-PA", {
-        month: "short"
-      })
-    });
+function llenarPeriodos() {
+  const hoy = JansContabilidad.hoy();
+  const anios = new Set([ hoy.slice(0, 4) ]);
+  datos.ventas.forEach(v => anios.add(v.creada.slice(0, 4)));
+  datos.pagos.forEach(p => anios.add(p.fecha.slice(0, 4)));
+  const lista = [ ...anios ].filter(a => /^20\d\d$/.test(a)).sort().reverse();
+  const actual = el("panelAnio").value || hoy.slice(0, 4);
+  el("panelAnio").innerHTML = lista.map(a => `<option>${a}</option>`).join("");
+  el("panelAnio").value = lista.includes(actual) ? actual : hoy.slice(0, 4);
+  if (!el("panelMes").options.length) {
+    el("panelMes").innerHTML = '<option value="0">Todo el año</option>' + JansContabilidad.MESES.map((m, i) => `<option value="${i + 1}">${m}</option>`).join("");
+    el("panelMes").value = String(+hoy.slice(5, 7));
   }
-  const monthData = months.map(m => {
-    const cR = activeRes.filter(r => {
-      const d = parseCreatedAt(r.createdAt);
-      return d && d.getFullYear() === m.year && d.getMonth() === m.month;
-    }).length;
-    const cQ = activeQ.filter(q => {
-      const d = parseCreatedAt(q.createdAt);
-      return d && d.getFullYear() === m.year && d.getMonth() === m.month;
-    }).length;
-    return {
-      cR: cR,
-      cQ: cQ,
-      total: cR + cQ
-    };
-  });
-  const maxCount = Math.max(1, ...monthData.map(m => m.total));
-  if (el("panelMonthlyChart")) el("panelMonthlyChart").innerHTML = months.map((m, i) => {
-    const hR = monthData[i].cR > 0 ? Math.max(8, Math.round(monthData[i].cR / maxCount * 130)) : 0;
-    const hQ = monthData[i].cQ > 0 ? Math.max(8, Math.round(monthData[i].cQ / maxCount * 130)) : 0;
-    const total = monthData[i].total;
-    return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px">' + '<span style="font-size:0.72rem;font-weight:700;color:var(--white)">' + (total || "0") + "</span>" + '<div style="display:flex;align-items:flex-end;gap:3px;width:100%;max-width:48px;justify-content:center">' + (hR > 0 ? '<div title="Reservas: ' + monthData[i].cR + '" style="flex:1;height:' + hR + 'px;background:linear-gradient(180deg,#e91e8c,#c71e5f);border-radius:4px 4px 0 0"></div>' : '<div style="flex:1;height:4px;background:rgba(199,30,95,0.2);border-radius:4px 4px 0 0"></div>') + (hQ > 0 ? '<div title="Cotizaciones: ' + monthData[i].cQ + '" style="flex:1;height:' + hQ + 'px;background:linear-gradient(180deg,#60a5fa,#3b82f6);border-radius:4px 4px 0 0"></div>' : '<div style="flex:1;height:4px;background:rgba(59,130,246,0.2);border-radius:4px 4px 0 0"></div>') + "</div>" + '<span style="font-size:0.68rem;color:var(--gray-l);text-transform:capitalize">' + m.label + "</span>" + "</div>";
-  }).join("");
+  return lista;
 }
 
-function initVentasMesSelector() {
-  const input = document.getElementById("panelVentasMes");
-  if (!input) return;
-  const now = typeof todayPanama === "function" ? todayPanama() : new Date;
-  input.value = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+/** Cambió el año o el mes: todo el Panel sigue el mismo periodo. */
+function pintarPanel() {
+  const p = periodoPanel();
+  JansContabilidad.ver(+p.anio, p.mes);
+  el("panelVentasMes").value = p.anio + "-" + dos(p.mes || 1);
+  el("panelVentasMesHasta").value = p.mes ? "" : p.anio + "-12";
+  pintarResumen();
+  renderVentasPorMes();
+}
+
+function pintarResumen() {
+  const p = periodoPanel(), $ = JansContabilidad.money, suma = JansContabilidad.suma;
+  const delAnio = datos.ventas.filter(v => v.creada.startsWith(p.anio));
+  const delPeriodo = datos.ventas.filter(v => v.creada.startsWith(p.clave));
+  const pagosAnio = datos.pagos.filter(x => x.fecha.startsWith(p.anio)), pagosPer = pagosAnio.filter(x => x.fecha.startsWith(p.clave));
+  const cuantos = n => n + (n === 1 ? " movimiento" : " movimientos");
+
+  el("panelRevMonth").closest(".stat-card").style.display = p.mes ? "" : "none";
+  el("panelRevMonthLabel").textContent = "Recibido en " + p.texto;
+  el("panelRevMonth").textContent = datos.error ? "—" : $(suma(pagosPer));
+  el("panelRevMonthSub").textContent = datos.error ? "No disponible" : cuantos(pagosPer.length);
+  el("panelRevTotalLabel").textContent = "Recibido en " + p.anio;
+  el("panelRevTotal").textContent = datos.error ? "—" : $(suma(pagosAnio));
+  el("panelRevTotalSub").textContent = datos.error ? "No disponible" : cuantos(pagosAnio.length);
+  const conSaldo = delAnio.filter(v => v.vendida && v.saldo > 0);
+  el("panelRevPendingLabel").textContent = "Pendiente por cobrar " + p.anio;
+  el("panelRevPending").textContent = $(conSaldo.reduce((s, v) => s + v.saldo, 0));
+  el("panelRevPendingSub").textContent = "De " + conSaldo.length + (conSaldo.length === 1 ? " reserva o cotización" : " reservas y cotizaciones");
+
+  document.querySelectorAll("[data-periodo]").forEach(x => { x.textContent = p.texto.charAt(0).toUpperCase() + p.texto.slice(1); });
+  document.querySelectorAll("[data-anio]").forEach(x => { x.textContent = "Año " + p.anio; });
+  el("panelPlansChart").innerHTML = dona(planesDe(delPeriodo));
+  el("panelExtrasChart").innerHTML = dona(extrasDe(delPeriodo.filter(v => v.vendida)));
+  el("panelInventoryStatus").innerHTML = '<div style="color:var(--gray);font-size:0.85rem">Inventario disponible en el módulo de catálogo.</div>';
+
+  const clientes = {};
+  delAnio.filter(v => v.vendida).forEach(v => {
+    const tel = String(v.tel).replace(/\D/g, ""), k = tel.length >= 7 ? tel : v.cliente.trim().toLowerCase();
+    if (!k) return;
+    const c = clientes[k] = clientes[k] || { nombre: v.cliente, n: 0, total: 0, ultima: "" };
+    c.n++;
+    c.total += v.total;
+    if (v.sesion > c.ultima) c.ultima = v.sesion;
+  });
+  const top = Object.values(clientes).sort((a, b) => b.n - a.n || b.total - a.total).slice(0, 8);
+  el("panelTopClients").innerHTML = top.length ? top.map(c => `<tr><td style="font-weight:600">${escapeHtml(c.nombre || "—")}</td><td>${c.n}</td><td style="font-weight:700;color:var(--pink-l)">${$(c.total)}</td><td style="color:var(--gray-l);font-size:0.85rem">${JansContabilidad.dma(c.ultima) || "—"}</td></tr>`).join("") : '<tr><td colspan="4" style="text-align:center;color:var(--gray);padding:20px">Sin ventas en ' + p.anio + "</td></tr>";
+
+  el("panelOperacionesAnio").textContent = "— " + p.anio;
+  const meses = JansContabilidad.MESES.map((m, i) => {
+    const l = delAnio.filter(v => v.creada.slice(5, 7) === dos(i + 1));
+    const r = l.filter(v => v.origen === "Reserva").length;
+    return { nombre: m, r, c: l.length - r };
+  });
+  const max = Math.max(1, ...meses.map(m => m.r), ...meses.map(m => m.c));
+  const barra = (n, t, color) => `<div title="${t}: ${n}" style="flex:1;height:${n ? Math.max(8, Math.round(n / max * 120)) : 3}px;background:${n ? color : "rgba(255,255,255,.08)"};border-radius:4px 4px 0 0"></div>`;
+  el("panelMonthlyChart").innerHTML = meses.map(m => `<div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px"><span style="font-size:0.72rem;font-weight:700;color:var(--white)">${m.r + m.c}</span><div style="display:flex;align-items:flex-end;gap:2px;width:100%;max-width:44px">${barra(m.r, "Reservas", "linear-gradient(180deg,#e91e8c,#c71e5f)")}${barra(m.c, "Cotizaciones", "linear-gradient(180deg,#60a5fa,#3b82f6)")}</div><span style="font-size:0.68rem;color:var(--gray-l)">${m.nombre.slice(0, 3)}</span></div>`).join("");
 }
 
 function clearVentasMesHasta() {
-  const hasta = document.getElementById("panelVentasMesHasta");
-  if (hasta) hasta.value = "";
+  el("panelVentasMesHasta").value = "";
   renderVentasPorMes();
 }
 
 function renderVentasPorMes() {
-  const inputDesde = document.getElementById("panelVentasMes");
-  const inputHasta = document.getElementById("panelVentasMesHasta");
-  if (!inputDesde || !inputDesde.value) return;
-  const [y1, m1] = inputDesde.value.split("-").map(Number);
-  let y2 = y1, m2 = m1;
-  let esRango = false;
-  if (inputHasta && inputHasta.value) {
-    const [yh, mh] = inputHasta.value.split("-").map(Number);
-    y2 = yh;
-    m2 = mh;
-    esRango = true;
+  const a = el("panelVentasMes").value, b = el("panelVentasMesHasta").value || a;
+  if (!a) return;
+  const desde = a < b ? a : b, hasta = a < b ? b : a, esRango = desde !== hasta;
+  const sufijo = esRango ? "de " + nombreMes(desde) + " a " + nombreMes(hasta) : "en " + nombreMes(desde);
+  const lista = datos.ventas.filter(v => v.status !== "pending" || v.vendida).filter(v => v.creada.slice(0, 7) >= desde && v.creada.slice(0, 7) <= hasta);
+  const vendidas = lista.filter(v => v.vendida), extras = extrasDe(vendidas);
+  el("panelVentasPlanesLabel").textContent = "Planes vendidos " + sufijo;
+  el("panelVentasExtrasLabel").textContent = "Servicios adicionales " + sufijo;
+  el("panelVentasClientesLabel").textContent = "Clientes que adquirieron planes " + sufijo;
+  el("panelVentasPlanesChart").innerHTML = dona(planesDe(vendidas));
+  el("panelVentasExtrasChart").innerHTML = dona(extras);
+  const dato = (t, v, color) => `<div style="background:var(--dark);border-radius:10px;padding:16px"><div style="font-size:0.7rem;color:var(--gray-l);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">${t}</div><div style="font-size:1.4rem;font-weight:700;color:${color}">${v}</div></div>`;
+  const total = k => JansContabilidad.money(vendidas.reduce((s, v) => s + v[k], 0));
+  el("panelVentasStats").innerHTML = dato("Total vendido", total("total"), "#86efac") + dato("Pagado de estas ventas", total("pagado"), "var(--white)") + dato("Ventas", vendidas.length, "var(--pink-l)") + dato("Servicios adicionales", extras.length, "#93c5fd");
+  el("panelVentasClientesTable").innerHTML = lista.length ? lista.slice().reverse().map(v => `<tr><td style="font-weight:600">${escapeHtml(v.cliente || "—")}</td><td style="font-size:0.78rem;color:var(--gray-l)">${v.origen}</td><td style="font-size:0.85rem;color:var(--gray-l)">${escapeHtml(v.plan || "—")}</td><td><span class="badge-status ${statusClassQ(v.status)}">${escapeHtml(v.estado)}</span></td><td style="font-weight:700;color:var(--pink-l)">${JansContabilidad.money(v.pagado)}</td><td style="font-size:0.78rem;color:var(--gray-l)">${JansContabilidad.dma(v.creada) || "—"}</td></tr>`).join("") : '<tr><td colspan="6" style="text-align:center;color:var(--gray);padding:20px">Sin ventas en este período</td></tr>';
+}
+
+// ── Finalizar Año ──
+const ventasDe = anio => datos.ventas.filter(v => v.vendida && v.creada.startsWith(anio));
+
+function abrirFinalizarAnio() {
+  if (!datos.ventas.length) return showToast(datos.error || "Todavía no hay ventas para exportar", "error");
+  const anios = llenarPeriodos(), hoy = JansContabilidad.hoy(), elegido = el("panelAnio").value;
+  const anterior = String(+hoy.slice(0, 4) - 1);
+  // En enero lo normal es cerrar el año que acaba de terminar
+  const sugerido = elegido === hoy.slice(0, 4) && hoy.slice(5, 7) === "01" && anios.includes(anterior) ? anterior : elegido;
+  el("finalizarAnioSel").innerHTML = anios.map(a => `<option${a === sugerido ? " selected" : ""}>${a}</option>`).join("");
+  resumenFinalizar();
+  openModal("finalizarAnioModal");
+}
+
+function resumenFinalizar() {
+  const a = el("finalizarAnioSel").value, v = ventasDe(a), enCurso = a === JansContabilidad.hoy().slice(0, 4);
+  const est = datos.pagos.filter(x => x.estimada && x.fecha.startsWith(a)).length;
+  el("finalizarAnioInfo").innerHTML = `El PDF de ${a} incluye <strong style="color:var(--white)">${v.length} venta${v.length === 1 ? "" : "s"}</strong>, las gráficas de planes y servicios adicionales más vendidos y el total por mes.` +
+    (enCurso ? '<div style="color:#fcd34d;margin-top:8px">Este año no ha terminado: el PDF saldrá marcado como parcial.</div>' : "") +
+    (est ? `<div style="color:#fcd34d;margin-top:8px">${est} pago${est === 1 ? " tiene" : "s tienen"} fecha estimada. Confírmala${est === 1 ? "" : "s"} antes si quieres el dato exacto por mes.</div>` : "") +
+    (datos.error ? '<div style="color:#fca5a5;margin-top:8px">Los pagos no se pudieron cargar, así que el dinero recibido saldrá como «No disponible».</div>' : "") +
+    '<div style="margin-top:8px">No borra ni bloquea nada: puedes descargarlo las veces que quieras.</div>';
+  el("finalizarAnioBtn").disabled = !v.length;
+}
+
+async function finalizarAnio() {
+  const btn = el("finalizarAnioBtn"), anio = el("finalizarAnioSel").value;
+  btn.disabled = true;
+  btn.textContent = "Creando PDF…";
+  try {
+    await JansCierre.descargar({ anio, ventas: datos.ventas, pagos: datos.pagos, errorPagos: datos.error });
+    closeModal("finalizarAnioModal");
+    showToast("PDF de " + anio + " descargado ✓");
+  } catch (e) {
+    console.error("finalizarAnio:", e);
+    showToast("No se pudo crear el PDF: " + (e.message || "error desconocido"), "error");
   }
-  const inicio = y1 * 12 + (m1 - 1);
-  const fin = y2 * 12 + (m2 - 1);
-  const startKey = Math.min(inicio, fin);
-  const endKey = Math.max(inicio, fin);
-  const dentroDelRango = d => {
-    const k = d.getFullYear() * 12 + d.getMonth();
-    return k >= startKey && k <= endKey;
-  };
-  const activeRes = allReservas.filter(r => r.status !== "deleted");
-  const activeQ = state.quotes || [];
-  const resInMonth = activeRes.filter(r => {
-    if (r.status === "pending") return false;
-    const d = parseCreatedAt(r.createdAt);
-    return d && dentroDelRango(d);
-  });
-  const qInMonth = activeQ.filter(q => {
-    if (q.status === "pending") return false;
-    const d = parseCreatedAt(q.createdAt);
-    return d && dentroDelRango(d);
-  });
-  const fmtLabel = k => {
-    const y = Math.floor(k / 12), m = k % 12;
-    return new Date(y, m, 1).toLocaleDateString("es-PA", {
-      month: "long",
-      year: "numeric"
-    });
-  };
-  const rangoTexto = esRango && startKey !== endKey ? fmtLabel(startKey) + " – " + fmtLabel(endKey) : fmtLabel(startKey);
-  const sufijo = esRango && startKey !== endKey ? "en el rango (" + rangoTexto + ")" : "este mes";
-  const elLP = document.getElementById("panelVentasPlanesLabel");
-  if (elLP) elLP.textContent = "Planes vendidos " + sufijo;
-  const elLE = document.getElementById("panelVentasExtrasLabel");
-  if (elLE) elLE.textContent = "Servicios adicionales " + sufijo;
-  const elLC = document.getElementById("panelVentasClientesLabel");
-  if (elLC) elLC.textContent = "Clientes que adquirieron planes " + sufijo;
-  const montoRes = r => r.status === "completed" ? resTotal(r) : r.status === "confirmed" ? resAbono(r) + resCancelado(r) : 0;
-  const montoQ = q => q.status === "completed" ? parseFloat(q.total) || 0 : q.status === "confirmed" ? (parseFloat(q.abono) || 0) + (parseFloat(q.pagado) || 0) : 0;
-  const ingresoTotal = resInMonth.reduce((s, r) => s + montoRes(r), 0) + qInMonth.reduce((s, q) => s + montoQ(q), 0);
-  const vendidos = resInMonth.filter(r => r.status !== "cancelled").length + qInMonth.filter(q => q.status !== "cancelled").length;
-  const planCounts = {};
-  [ ...resInMonth, ...qInMonth ].filter(x => x.status !== "cancelled").forEach(x => {
-    const p = x.plan;
-    if (!p) return;
-    const c = p.replace(/\s*\(\$[\d.,]+\)\s*$/, "").trim();
-    planCounts[c] = (planCounts[c] || 0) + 1;
-  });
-  const elPlanes = document.getElementById("panelVentasPlanesChart");
-  if (elPlanes) elPlanes.innerHTML = buildDonutChart(Object.entries(planCounts).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, value], i) => ({
-    label: label,
-    value: value,
-    color: CHART_COLORS[i % CHART_COLORS.length]
-  })));
-  const extraCounts = {};
-  resInMonth.filter(r => r.status !== "cancelled").forEach(r => (r.extras || []).forEach(e => {
-    if (e.nombre) extraCounts[e.nombre] = (extraCounts[e.nombre] || 0) + 1;
-  }));
-  qInMonth.filter(q => q.status !== "cancelled").forEach(q => (q.addons || []).filter(a => a.price > 0).forEach(a => {
-    if (a.name) extraCounts[a.name] = (extraCounts[a.name] || 0) + 1;
-  }));
-  const totalExtras = Object.values(extraCounts).reduce((a, b) => a + b, 0);
-  const elExtras = document.getElementById("panelVentasExtrasChart");
-  if (elExtras) elExtras.innerHTML = buildDonutChart(Object.entries(extraCounts).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, value], i) => ({
-    label: label,
-    value: value,
-    color: CHART_COLORS[i % CHART_COLORS.length]
-  })));
-  const statsEl = document.getElementById("panelVentasStats");
-  if (statsEl) statsEl.innerHTML = `\n    <div style="background:var(--dark);border-radius:10px;padding:16px">\n      <div style="font-size:0.7rem;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">Ingresos ${esRango && startKey !== endKey ? "del período" : "del mes"}</div>\n      <div style="font-size:1.4rem;font-weight:700;color:#86efac">$${ingresoTotal.toFixed(2)}</div>\n    </div>\n    <div style="background:var(--dark);border-radius:10px;padding:16px">\n      <div style="font-size:0.7rem;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">Planes vendidos</div>\n      <div style="font-size:1.4rem;font-weight:700;color:var(--pink-l)">${vendidos}</div>\n    </div>\n    <div style="background:var(--dark);border-radius:10px;padding:16px">\n      <div style="font-size:0.7rem;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">Servicios adicionales vendidos</div>\n      <div style="font-size:1.4rem;font-weight:700;color:#60a5fa">${totalExtras}</div>\n    </div>\n  `;
-  const rows = [];
-  resInMonth.forEach(r => rows.push({
-    nombre: r.nombre || "—",
-    origen: "Reserva",
-    plan: r.plan || "—",
-    status: r.status,
-    monto: montoRes(r),
-    fecha: r.createdAt || ""
-  }));
-  qInMonth.forEach(q => rows.push({
-    nombre: q.clientName || "—",
-    origen: "Cotización",
-    plan: q.plan || "—",
-    status: q.status,
-    monto: montoQ(q),
-    fecha: q.createdAt || ""
-  }));
-  rows.sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
-  const tbody = document.getElementById("panelVentasClientesTable");
-  if (tbody) tbody.innerHTML = rows.length ? rows.map(x => `<tr>\n        <td style="font-weight:600">${escapeHtml(x.nombre)}</td>\n        <td style="font-size:0.78rem;color:var(--gray-l)">${x.origen}</td>\n        <td style="font-size:0.85rem;color:var(--gray-l)">${escapeHtml(x.plan)}</td>\n        <td><span class="badge-status ${statusClassQ(x.status)}">${statusLabel(x.status)}</span></td>\n        <td style="font-weight:700;color:var(--pink-l)">$${x.monto.toFixed(2)}</td>\n        <td style="font-size:0.78rem;color:var(--gray-l)">${escapeHtml(x.fecha || "—")}</td>\n      </tr>`).join("") : '<tr><td colspan="6" style="text-align:center;color:var(--gray);padding:20px">Sin ventas en este período</td></tr>';
+  btn.disabled = false;
+  btn.textContent = "Descargar PDF";
 }
 
 async function fetchPanelData() {
-  if (typeof sbClient !== "undefined" && sbClient) {
-    try {
-      const {data: data, error: error} = await sbClient.from("reservas").select("*").order("created_at", {
-        ascending: true
-      });
-      if (!error && data) {
-        let local = [];
-        try {
-          local = JSON.parse(localStorage.getItem("jans_reservas") || "[]");
-        } catch (e) {}
-        const byId = new Map(local.map(r => [ r.id, r ]));
-        data.forEach(remote => {
-          const loc = byId.get(remote.id) || {};
-          byId.set(remote.id, Object.assign({}, loc, {
-            id: remote.id,
-            nombre: remote.nombre || "",
-            tel: remote.tel || "",
-            plan: remote.plan || "",
-            fecha: remote.fecha || "",
-            fechaLabel: remote.fechaLabel || remote.fecha || "",
-            hora: remote.hora || "",
-            status: remote.status || "pending",
-            abono: parseFloat(remote.abono) || 0,
-            cancelado: parseFloat(remote.cancelado) || 0,
-            totalManual: remote.totalManual != null ? remote.totalManual : loc.totalManual,
-            extras: remote.extras || loc.extras || [],
-            costoExterior: parseFloat(remote.costo_exterior || remote.costoExterior) || 0,
-            costoTransporte: parseFloat(remote.costo_transporte) || 0,
-            personasAdicionales: remote.personas_adicionales || remote.personasAdicionales || 0,
-            costoPersonas: parseFloat(remote.costo_personas || remote.costoPersonas) || 0,
-            createdAt: function(iso) {
-              if (!iso) return loc.createdAt || "";
-              const d = new Date(iso);
-              if (isNaN(d)) return loc.createdAt || iso;
-              return d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear();
-            }(remote.created_at)
-          }));
-        });
-        const merged = Array.from(byId.values());
-        localStorage.setItem("jans_reservas", JSON.stringify(merged));
-        allReservas = merged;
-      }
-    } catch (e) {
-      console.warn("Supabase sync:", e);
-    }
-  }
-  if (sbClient) {
-    try {
-      const {data: qData, error: qErr} = await sbClient.from("cotizaciones").select("*").order("created_at", {
-        ascending: true
-      });
-      if (!qErr && qData && qData.length > 0) {
-        state.quotes = qData.map(r => ({
-          id: r.id,
-          numero: r.numero || "",
-          clientName: r.client_name || r.clientName || r.nombre || "",
-          clientId: r.client_id || r.clientId || "",
-          clientType: r.client_type || r.clientType || "natural",
-          phone: r.phone || "",
-          email: r.email || "",
-          plan: r.plan || "",
-          planPrice: parseFloat(r.plan_price || r.planPrice) || 0,
-          total: parseFloat(r.total) || 0,
-          abono: parseFloat(r.abono) || 0,
-          pagado: parseFloat(r.pagado) || 0,
-          status: r.status || "pending",
-          sessionDate: r.session_date || r.sessionDate || "",
-          addons: r.addons ? typeof r.addons === "string" ? JSON.parse(r.addons) : r.addons : [],
-          createdAt: function(iso) {
-            if (!iso) return "";
-            const d = new Date(iso);
-            if (isNaN(d)) return iso;
-            return d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear();
-          }(r.created_at)
-        }));
-        localStorage.setItem("jans_quotes", JSON.stringify(state.quotes));
-      } else {
-        try {
-          state.quotes = JSON.parse(localStorage.getItem("jans_quotes") || "[]");
-        } catch (e) {}
-      }
-    } catch (e) {
-      console.warn("fetchQuotes Supabase:", e);
-      try {
-        state.quotes = JSON.parse(localStorage.getItem("jans_quotes") || "[]");
-      } catch (e2) {}
-    }
-  } else {
-    try {
-      state.quotes = JSON.parse(localStorage.getItem("jans_quotes") || "[]");
-    } catch (e) {}
-  }
-  updatePanelAdministrativo();
-  renderVentasPorMes();
-  showToast("Panel actualizado");
+  const ok = await JansContabilidad.cargar();
+  showToast(ok ? "Panel actualizado" : datos.error, ok ? "success" : "error");
 }
 
 function handleLogout() {
@@ -833,200 +635,21 @@ function handleLogout() {
   window.location.replace("../auth/auth.html");
 }
 
-function resPlanPrice(r) {
-  try {
-    const plans = JSON.parse(localStorage.getItem("jans_planes") || "[]");
-    if (!r.plan) return 0;
-    let match = plans.find(p => p.nombre === r.plan);
-    if (match) return parseFloat(match.precio) || 0;
-    const cleanName = r.plan.replace(/\s*\(\$[\d.,]+\)\s*$/, "").trim();
-    match = plans.find(p => p.nombre === cleanName);
-    if (match) return parseFloat(match.precio) || 0;
-    const priceMatch = r.plan.match(/\(\$([\d.,]+)\)/);
-    if (priceMatch) return parseFloat(priceMatch[1].replace(",", "")) || 0;
-  } catch (e) {}
-  return 0;
-}
-
-function resExtrasTotal(r) {
-  return (r.extras || []).reduce((s, e) => s + (parseFloat(e.precio) || 0), 0);
-}
-
-function resStatusClass(s) {
-  return {
-    pending: "status-pending",
-    confirmed: "status-approved",
-    completed: "status-approved",
-    declined: "status-rejected",
-    cancelled: "status-rejected",
-    postponed: "status-postponed"
-  }[s] || "";
-}
-
-function resAbono(r) {
-  return parseFloat(r.abono) || 0;
-}
-
-function resStatusLabel(s) {
-  return {
-    pending: "Pendiente",
-    confirmed: "Confirmada",
-    completed: "Completada",
-    declined: "Declinada",
-    cancelled: "Cancelada",
-    deleted: "Eliminada",
-    postponed: "Aplazada"
-  }[s] || s;
-}
-
-function resCancelado(r) {
-  return parseFloat(r.cancelado) || 0;
-}
-
-function restoreInventoryForReserva(r) {
-  loadServAdicionales();
-  loadPaperTypes();
-  const impresiones = servData.impresiones || [];
-  if (!impresiones.length || !paperTypes.length) return;
-  const lineItems = [ r.plan, ...(r.extras || []).map(e => e.nombre) ].filter(Boolean);
-  let changed = false;
-  lineItems.forEach(itemName => {
-    const cleanName = itemName.replace(/\s*\(\$[\d.,]+\)\s*$/, "").trim();
-    const match = impresiones.find(s => s.nombre === itemName || s.nombre === cleanName);
-    if (!match || !match.papelTipoId) return;
-    const paper = paperTypes.find(p => p.id === match.papelTipoId);
-    if (!paper) return;
-    const sheets = match.hojasPorVenta || 1;
-    paper.stock = paper.stock + sheets;
-    logInventoryMovement(paper.nombre, "entrada", sheets, `Reserva revertida: ${r.nombre} (${r.numero || r.id})`);
-    changed = true;
-  });
-  if (changed) {
-    localStorage.setItem(INV_KEY, JSON.stringify(paperTypes));
-    checkLowStock();
-  }
-}
-
-function resProgress(r) {
-  const t = resTotal(r);
-  return t > 0 ? Math.min(100, Math.round((resAbono(r) + resCancelado(r)) / t * 100)) : 0;
-}
-
-function resetBlogImgField() {
-  bpFileData = null;
-  document.getElementById("bpFileInput").value = "";
-  document.getElementById("bpImagen").value = "";
-  document.getElementById("bpImgPreview").style.display = "none";
-  document.getElementById("bpImgStatus").style.display = "none";
-  document.getElementById("bpDropLabel").textContent = "Haz clic o arrastra la imagen aquí";
-  document.getElementById("bpDropZone").style.borderColor = "rgba(233,30,140,0.35)";
-}
-
-async function nextNumero(prefix) {
-  const clave = prefix === "WEB" ? "reserva" : "cotizacion";
-  const localKey = prefix === "WEB" ? "jans_web_counter" : "jans_cot_counter";
-  if (sbClient) {
-    try {
-      const {data: data, error: error} = await sbClient.rpc("siguiente_contador", {
-        p_clave: clave
-      });
-      if (!error && data != null) {
-        localStorage.setItem(localKey, String(data));
-        return prefix + "-" + String(data).padStart(2, "0");
-      }
-    } catch (e) {
-      console.warn("nextNumero RPC error:", e);
-    }
-  }
-  let counter = parseInt(localStorage.getItem(localKey) || "0", 10) + 1;
-  localStorage.setItem(localKey, String(counter));
-  return prefix + "-" + String(counter).padStart(2, "0");
-}
-
-async function sbUpsert(tabla, datos) {
-  if (!sbClient) {
-    console.warn("sbClient no disponible");
-    return false;
-  }
-  try {
-    const {error: error} = await sbClient.from(tabla).upsert(Array.isArray(datos) ? datos : [ datos ], {
-      onConflict: "id"
-    });
-    if (error) {
-      console.error(`sbUpsert ${tabla}:`, error);
-      return false;
-    }
-    return true;
-  } catch (e) {
-    console.error(`sbUpsert ${tabla}:`, e);
-    return false;
-  }
-}
-
-async function sbDelete(tabla, id) {
-  if (!sbClient) return false;
-  try {
-    const {error: error} = await sbClient.from(tabla).delete().eq("id", id);
-    return !error;
-  } catch (e) {
-    return false;
-  }
-}
-
-async function sbGetAll(tabla, order = "created_at") {
-  if (!sbClient) return null;
-  try {
-    const {data: data, error: error} = await sbClient.from(tabla).select("*").order(order);
-    if (error) return null;
-    return data;
-  } catch (e) {
-    return null;
-  }
-}
-
-async function sbSetConfig(clave, valor) {
-  if (!sbClient) return false;
-  try {
-    const {error: error} = await sbClient.from("config_sitio").upsert([ {
-      clave: clave,
-      valor: JSON.stringify(valor),
-      updated_at: (new Date).toISOString()
-    } ], {
-      onConflict: "clave"
-    });
-    return !error;
-  } catch (e) {
-    return false;
-  }
-}
-
-async function sbGetConfig(clave) {
-  if (!sbClient) return null;
-  try {
-    const {data: data, error: error} = await sbClient.from("config_sitio").select("valor").eq("clave", clave).maybeSingle();
-    if (error || !data) return null;
-    return JSON.parse(data.valor);
-  } catch (e) {
-    return null;
-  }
-}
-
 document.addEventListener("DOMContentLoaded", () => {
-  try {
-    allReservas = JSON.parse(localStorage.getItem("jans_reservas") || "[]");
-  } catch (e) {
-    allReservas = [];
-  }
-  try {
-    state.quotes = JSON.parse(localStorage.getItem("jans_quotes") || "[]");
-  } catch (e) {
-    state.quotes = [];
-  }
-  initVentasMesSelector();
-  updatePanelAdministrativo();
-  renderVentasPorMes();
+  JansContabilidad.init({
+    sb: sbClient,
+    contenedor: el("contabilidad"),
+    aviso: showToast,
+    alCambiar: d => {
+      datos = d;
+      llenarPeriodos();
+      pintarResumen();
+      renderVentasPorMes();
+    }
+  });
+  llenarPeriodos();
+  pintarPanel();
   fetchPanelData();
-  JansContabilidad.init({ sb: sbClient, contenedor: document.getElementById("contabilidad"), aviso: showToast });
 });</script>
 </body>
 </html>

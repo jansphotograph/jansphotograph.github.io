@@ -1,10 +1,13 @@
 /*
- * jans-contabilidad.js — Ingresos por mes según la fecha en que se recibió cada pago, y su Excel.
+ * jans-contabilidad.js — Datos de ventas y pagos del Panel, tabla de ingresos y su Excel.
  *
- *   JansContabilidad.init({ sb, contenedor, aviso })
+ *   JansContabilidad.init({ sb, contenedor, aviso, alCambiar })  // alCambiar({ ventas, pagos, error })
+ *   JansContabilidad.cargar()          // vuelve a leer Supabase
+ *   JansContabilidad.ver(2026, 12)     // periodo de la tabla (mes 0 = todo el año)
  *
  * Los pagos los anota Supabase cada vez que cambia un abono o una cancelación
- * (supabase/10-contabilidad-pagos.sql). Aquí se consultan, se corrige su fecha o método y se exportan.
+ * (supabase/10-contabilidad-pagos.sql). Aquí se clasifican, se corrige su fecha o método y se exportan.
+ *   Pago total: el que termina de pagar la venta. Abono: cualquier pago anterior a ese.
  */
 (function () {
   "use strict";
@@ -13,14 +16,16 @@
   var METODOS = ["Yappy", "Efectivo", "Otro"];
   var ESTADOS = { pending: "Pendiente", confirmed: "Confirmada", approved: "Confirmada", booked: "Confirmada", completed: "Completada", postponed: "Aplazada", cancelled: "Cancelada", declined: "Declinada", rejected: "Cancelada" };
   var EXCELJS = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
-  var sb, box, aviso, movs = [], pedido = 0;
+  var NO_VENTA = ["cancelled", "declined", "rejected"];
+  var sb, box, aviso, alCambiar, ventas = [], pagos = [], movs = [], fallo = "", listo = false, filtro = "", per, pedido = 0;
 
   function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]; }); }
   function num(v) { return parseFloat(v) || 0; }
   function cent(v) { return Math.round(v * 100) / 100; }
   function money(v) { return (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function z(n) { return String(n).padStart(2, "0"); }
-  function hoy() { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Panama", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
+  function diaPanama(d) { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Panama", year: "numeric", month: "2-digit", day: "2-digit" }).format(d); }
+  function hoy() { return diaPanama(new Date()); }
   function porFecha(a, b) { return a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id; }
   function suma(l) { return cent(l.reduce(function (s, m) { return s + m.monto; }, 0)); }
   function periodo(anio, mes) {
@@ -47,33 +52,90 @@
     return m ? num(m[1].replace(",", "")) : 0;
   }
 
-  async function cargar(per) {
+  /** Día en que se creó, AAAA-MM-DD. Acepta ISO, el identificador (r_<ms>) y fechas antiguas tipo 16/7/2026. */
+  function creada(x) {
+    var t = String(x.created_at || ""), m;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    if (/^\d{4}-/.test(t) && !isNaN(Date.parse(t))) return diaPanama(new Date(t));
+    if ((m = /^[a-z]+_(\d{13})(?:_|$)/i.exec(String(x.id || "")))) return diaPanama(new Date(+m[1]));
+    return fechaCorta(t);
+  }
+  /** "16/7/2026" o "2026-07-16" → "2026-07-16"; si no es una fecha, "". */
+  function fechaCorta(t) {
+    t = String(t || "");
+    if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
+    var m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(t);
+    if (!m) return "";
+    var d = +m[1], mes = +m[2];
+    if (mes > 12) { d = +m[2]; mes = +m[1]; }
+    return mes >= 1 && mes <= 12 && d >= 1 && d <= 31 ? m[3] + "-" + z(mes) + "-" + z(d) : "";
+  }
+  function dma(f) { return f ? f.split("-").reverse().join("/") : ""; }
+  function lista(v) { if (typeof v === "string") { try { v = JSON.parse(v); } catch (e) { v = []; } } return Array.isArray(v) ? v : []; }
+
+  function venta(x, esRes, planes) {
+    var extras = esRes ? lista(x.extras).map(function (e) { return { nombre: e.nombre, precio: num(e.precio) }; })
+      : lista(x.addons).map(function (e) { return { nombre: e.name, precio: num(e.price) }; }).filter(function (e) { return e.precio > 0; });
+    var manual = x.totalManual;
+    var total = cent(esRes
+      ? (manual != null && manual !== "" ? num(manual) : precioPlan(x.plan, planes)) + extras.reduce(function (s, e) { return s + e.precio; }, 0) + num(x.costo_personas) + num(x.costo_exterior) + num(x.costo_transporte)
+      : num(x.total));
+    var pagado = cent(num(x.abono) + num(esRes ? x.cancelado : x.pagado)), st = x.status || "pending", fuera = NO_VENTA.indexOf(st) >= 0;
+    var v = {
+      id: String(x.id), origen: esRes ? "Reserva" : "Cotización", numero: x.numero || "", factura: String((esRes ? x.facturaNumero : x.factura_numero) || "").replace(/^#/, ""),
+      cliente: (esRes ? x.nombre : x.client_name) || "", cedula: (esRes ? x.clientId : x.client_id) || "", tel: (esRes ? x.tel : x.phone) || "",
+      plan: x.plan || "", planCorto: String(x.plan || "").replace(/\s*\(\$[\d.,]+\)\s*$/, "").trim(), extras: extras.filter(function (e) { return e.nombre; }),
+      sesion: fechaCorta(esRes ? x.fecha : x.session_date), status: st, estado: ESTADOS[st] || st,
+      total: total, pagado: pagado, saldo: cent(Math.max(0, total - pagado)),
+      // Cuenta como venta si no se canceló y está confirmada o ya tiene algún pago
+      vendida: !fuera && (st !== "pending" || pagado > 0)
+    };
+    v.creada = creada(x) || v.sesion;
+    v.completa = !fuera && total > 0 && v.saldo === 0;
+    v.pago = fuera ? "Venta cancelada" : v.completa ? "Completado" : total > 0 ? "Falta " + money(v.saldo) : "Sin total registrado";
+    return v;
+  }
+
+  /** Marca cada pago: el que completa la venta es "Pago total"; los demás, "Abono". */
+  function clasificar() {
+    var acum = {};
+    pagos.slice().sort(function (a, b) { return a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.base === b.base ? a.id - b.id : a.base === "abono" ? -1 : 1; }).forEach(function (m) {
+      var k = m.origen + m.venta.id, g = acum[k] = acum[k] || { suma: 0, cierre: null }, antes = g.suma;
+      g.suma = cent(g.suma + m.monto);
+      m.concepto = m.monto < 0 ? "Devolución / ajuste" : "Abono";
+      if (m.monto > 0 && m.venta.completa && antes < m.venta.total && g.suma >= m.venta.total) {
+        if (g.cierre) g.cierre.concepto = "Abono";
+        m.concepto = "Pago total"; g.cierre = m;
+      }
+    });
+  }
+
+  async function leer() {
+    var error = null;
     var r = await Promise.all([
-      todas(function () { return sb.from("contabilidad_pagos").select("*").gte("fecha", per.desde).lte("fecha", per.hasta).order("fecha", { ascending: true }).order("id", { ascending: true }); }),
+      todas(function () { return sb.from("contabilidad_pagos").select("*").order("fecha", { ascending: true }).order("id", { ascending: true }); }).catch(function (e) { error = e; return []; }),
       todas(function () { return sb.from("reservas").select("*").order("id", { ascending: true }); }),
       todas(function () { return sb.from("cotizaciones").select("*").order("id", { ascending: true }); }),
       sb.from("planes_publicos").select("nombre,precio")
     ]);
-    var planes = r[3].data || [], res = {}, cot = {}, numCot = {};
-    r[1].forEach(function (x) { res[x.id] = x; });
-    r[2].forEach(function (x) { cot[x.id] = x; if (x.numero) numCot[x.numero] = 1; });
-    return r[0].map(function (p) {
-      var esRes = p.origen === "reserva", x = (esRes ? res : cot)[p.origen_id];
-      // Fuera: eliminadas, y copias de una cotización guardadas como reserva (se contaría dos veces)
-      if (!x || x.status === "deleted" || (esRes && (cot[x.id] || (/^COT-/i.test(x.numero || "") && numCot[x.numero])))) return null;
-      var manual = x.totalManual, extras = Array.isArray(x.extras) ? x.extras : [];
-      var total = esRes
-        ? (manual != null && manual !== "" ? num(manual) : precioPlan(x.plan, planes)) + extras.reduce(function (s, e) { return s + num(e.precio); }, 0) + num(x.costo_personas) + num(x.costo_exterior) + num(x.costo_transporte)
-        : num(x.total);
-      var pagado = num(x.abono) + num(esRes ? x.cancelado : x.pagado);
-      return {
-        id: p.id, fecha: String(p.fecha).slice(0, 10), monto: num(p.monto), metodo: p.metodo || "", estimada: !!p.estimada,
-        concepto: num(p.monto) < 0 ? "Devolución / ajuste" : p.concepto === "abono" ? "Abono" : "Cancelación",
-        origen: esRes ? "Reserva" : "Cotización", numero: x.numero || "", factura: (esRes ? x.facturaNumero : x.factura_numero) || "",
-        cliente: (esRes ? x.nombre : x.client_name) || "", cedula: (esRes ? x.clientId : x.client_id) || "", plan: x.plan || "",
-        estado: ESTADOS[x.status] || x.status || "", total: cent(total), saldo: cent(Math.max(0, total - pagado))
-      };
-    }).filter(Boolean).sort(porFecha);
+    var planes = r[3].data || [], indice = {}, numCot = {}, idCot = {}, vs = [];
+    r[2].forEach(function (x) { idCot[x.id] = 1; if (x.numero) numCot[x.numero] = 1; });
+    // Fuera: eliminadas, y copias de una cotización guardadas como reserva (se contarían dos veces)
+    function agregar(x, esRes) {
+      if (x.status === "deleted" || (esRes && (idCot[x.id] || (/^COT-/i.test(x.numero || "") && numCot[x.numero])))) return;
+      var v = venta(x, esRes, planes);
+      vs.push(v); indice[(esRes ? "reserva" : "cotizacion") + x.id] = v;
+    }
+    r[1].forEach(function (x) { agregar(x, true); });
+    r[2].forEach(function (x) { agregar(x, false); });
+    vs.sort(function (a, b) { return a.creada < b.creada ? -1 : a.creada > b.creada ? 1 : 0; });
+    return {
+      ventas: vs, error: error ? motivo(error) : "",
+      pagos: r[0].map(function (p) {
+        var v = indice[p.origen + p.origen_id];
+        return v && { id: p.id, fecha: String(p.fecha).slice(0, 10), monto: num(p.monto), metodo: p.metodo || "", estimada: !!p.estimada, base: p.concepto, origen: v.origen, venta: v };
+      }).filter(Boolean)
+    };
   }
 
   function motivo(e) {
@@ -83,25 +145,28 @@
   }
 
   // ───────────── Pantalla ─────────────
-  function elegido() { return periodo(+box.querySelector("#contAnio").value, +box.querySelector("#contMes").value); }
-
-  async function refrescar() {
-    var turno = ++pedido, per = elegido(), cuerpo = box.querySelector("#contCuerpo"), btn = box.querySelector("#contExcel");
-    btn.disabled = true;
+  function delPeriodo() {
+    movs = pagos.filter(function (m) { return m.fecha >= per.desde && m.fecha <= per.hasta; }).sort(porFecha);
+    var btn = box.querySelector("#contExcel");
     btn.textContent = per.anual ? "⬇ Excel del año" : "⬇ Excel del mes";
-    cuerpo.innerHTML = '<p class="cont-nota">Cargando pagos…</p>';
+    btn.disabled = !movs.length;
+  }
+  function avisarCambio() { alCambiar({ ventas: ventas, pagos: pagos, error: fallo }); }
+
+  async function cargar() {
+    var turno = ++pedido;
+    if (!listo) box.querySelector("#contCuerpo").innerHTML = '<p class="cont-nota">Cargando pagos…</p>';
     try {
-      var lista = await cargar(per);
-      if (turno !== pedido) return;
-      movs = lista;
-      btn.disabled = !movs.length;
-      pintar();
+      var d = await leer();
+      if (turno !== pedido) return false;
+      ventas = d.ventas; pagos = d.pagos; fallo = d.error; listo = true;
     } catch (e) {
-      if (turno !== pedido) return;
+      if (turno !== pedido) return false;
       console.error("contabilidad:", e);
-      movs = [];
-      cuerpo.innerHTML = '<p class="cont-nota" style="color:#fca5a5">' + esc(motivo(e)) + "</p>";
+      fallo = motivo(e);
     }
+    clasificar(); delPeriodo(); pintar(); avisarCambio();
+    return !fallo;
   }
 
   /** Redibuja sin mover al usuario: conserva el desplazamiento de la tabla, el de la página y el foco. */
@@ -127,24 +192,33 @@
 
   function dibujar() {
     var cuerpo = box.querySelector("#contCuerpo");
-    if (!movs.length) { cuerpo.innerHTML = '<p class="cont-nota">No hay pagos registrados en este periodo.</p>'; return; }
+    if (fallo) { cuerpo.innerHTML = '<p class="cont-nota" style="color:#fca5a5">' + esc(fallo) + "</p>"; return; }
+    if (!movs.length) { cuerpo.innerHTML = '<p class="cont-nota">No hay pagos registrados en ' + esc(per.titulo) + ".</p>"; return; }
+    var de = function (t) { return movs.filter(function (m) { return m.concepto === t; }); }, ab = de("Abono"), tot = de("Pago total");
+    var ajustes = movs.filter(function (m) { return m.monto < 0; });
+    var ver = filtro ? de(filtro) : movs;
     var porMetodo = METODOS.concat([""]).map(function (m) {
-      var l = movs.filter(function (x) { return m ? x.metodo === m : METODOS.indexOf(x.metodo) < 0; });
+      var l = ver.filter(function (x) { return m ? x.metodo === m : METODOS.indexOf(x.metodo) < 0; });
       return { nombre: m || "Sin especificar", n: l.length, total: suma(l) };
     }).filter(function (x) { return x.n; });
     var est = movs.filter(function (m) { return m.estimada; }).length;
     var dato = function (t, v, s) { return '<div class="cont-dato"><span>' + esc(t) + "</span><strong>" + v + "</strong><small>" + esc(s) + "</small></div>"; };
-    var pagos = function (n) { return n + (n === 1 ? " movimiento" : " movimientos"); };
-    cuerpo.innerHTML = '<div class="cont-datos">' + dato("Total recibido", money(suma(movs)), pagos(movs.length)) + porMetodo.map(function (x) { return dato(x.nombre, money(x.total), pagos(x.n)); }).join("") + "</div>" +
+    var cuantos = function (n) { return n + (n === 1 ? " movimiento" : " movimientos"); };
+    var boton = function (v, t, n) { return '<button type="button" data-filtro="' + v + '" aria-pressed="' + (filtro === v) + '">' + t + " <span>" + n + "</span></button>"; };
+    cuerpo.innerHTML = '<div class="cont-datos">' + dato("Total recibido", money(suma(movs)), cuantos(movs.length)) + dato("Abonos", money(suma(ab)), cuantos(ab.length)) + dato("Pagos totales", money(suma(tot)), cuantos(tot.length)) + (ajustes.length ? dato("Devoluciones / ajustes", money(suma(ajustes)), cuantos(ajustes.length)) : "") + "</div>" +
       (est ? '<p class="cont-aviso">⚠ ' + est + (est === 1 ? " pago tiene" : " pagos tienen") + " fecha estimada, porque " + (est === 1 ? "se anotó" : "se anotaron") + " antes de activar este registro. Corrige la fecha o pulsa ✓ si es correcta.</p>" : "") +
-      '<div class="table-wrap" style="max-height:480px;overflow:auto"><table><thead><tr><th>Fecha de pago</th><th>N.º</th><th>Cliente</th><th>Concepto</th><th>Método</th><th style="text-align:right">Monto</th></tr></thead><tbody>' +
-      movs.map(function (m) {
-        var ops = [""].concat(METODOS); if (ops.indexOf(m.metodo) < 0) ops.push(m.metodo);
+      '<div class="cont-tipos" role="group" aria-label="Tipo de pago">' + boton("", "Todos", movs.length) + boton("Abono", "Abonos", ab.length) + boton("Pago total", "Pagos totales", tot.length) + "</div>" +
+      (!ver.length ? '<p class="cont-nota">No hay ' + (filtro === "Abono" ? "abonos" : "pagos totales") + " en " + esc(per.titulo) + ".</p>" :
+      '<p class="cont-nota" style="margin-bottom:10px">' + porMetodo.map(function (x) { return esc(x.nombre) + ": <strong>" + money(x.total) + "</strong>"; }).join(" · ") + "</p>" +
+      '<div class="table-wrap" style="max-height:480px;overflow:auto"><table><thead><tr><th>Fecha de pago</th><th>Tipo</th><th>Factura</th><th>Cliente y plan</th><th>Sesión</th><th>Estado de la venta</th><th>Método</th><th style="text-align:right">Monto</th></tr></thead><tbody>' +
+      ver.map(function (m) {
+        var v = m.venta, ops = [""].concat(METODOS); if (ops.indexOf(m.metodo) < 0) ops.push(m.metodo);
         return '<tr data-id="' + m.id + '"' + (m.estimada ? ' class="cont-est"' : "") + '><td style="white-space:nowrap"><input type="date" aria-label="Fecha de pago" max="' + hoy() + '" value="' + m.fecha + '" />' + (m.estimada ? ' <button type="button" class="btn btn-sm btn-outline" data-ok title="La fecha es correcta" aria-label="Confirmar fecha">✓</button>' : "") +
-          "</td><td>" + esc(m.numero || "—") + (m.factura ? '<div class="cont-sub">Fact. #' + esc(m.factura) + "</div>" : "") + "</td><td><strong>" + esc(m.cliente || "—") + '</strong><div class="cont-sub">' + esc(m.plan) + "</div></td><td>" + esc(m.concepto) +
+          '</td><td style="white-space:nowrap"><span class="cont-tipo ' + (m.monto < 0 ? "aj" : m.concepto === "Abono" ? "ab" : "to") + '">' + esc(m.concepto) + '</span></td><td style="white-space:nowrap">' + (v.factura ? "#" + esc(v.factura) : "—") + '<div class="cont-sub">' + esc(v.numero) + "</div></td><td><strong>" + esc(v.cliente || "—") + '</strong><div class="cont-sub">' + esc(v.plan) + '</div></td><td style="white-space:nowrap">' + (dma(v.sesion) || "—") +
+          '</td><td style="white-space:nowrap;color:' + (v.completa ? "#86efac" : v.pago === "Venta cancelada" ? "#fca5a5" : "#fcd34d") + '">' + (v.completa ? "✓ " : "") + esc(v.pago) + (v.completa ? '<div class="cont-sub">' + (v.factura ? "Factura #" + esc(v.factura) : "Sin factura") + "</div>" : "") +
           '</td><td><select aria-label="Método de pago">' + ops.map(function (o) { return '<option value="' + esc(o) + '"' + (o === m.metodo ? " selected" : "") + ">" + (esc(o) || "Sin especificar") + "</option>"; }).join("") +
           '</select></td><td style="text-align:right;font-weight:700;color:' + (m.monto < 0 ? "#fca5a5" : "#86efac") + '">' + money(m.monto) + "</td></tr>";
-      }).join("") + "</tbody></table></div>";
+      }).join("") + "</tbody></table></div>");
   }
 
   async function corregir(id, cambio) {
@@ -155,13 +229,10 @@
       pintar();
       return;
     }
-    var m = movs.find(function (x) { return x.id === id; });
+    var m = pagos.find(function (x) { return x.id === id; });
     Object.assign(m, cambio);
-    var per = elegido(), fuera = m.fecha < per.desde || m.fecha > per.hasta;
-    if (fuera) movs = movs.filter(function (x) { return x !== m; });
-    movs.sort(porFecha);
-    box.querySelector("#contExcel").disabled = !movs.length;
-    pintar();
+    var fuera = m.fecha < per.desde || m.fecha > per.hasta;
+    clasificar(); delPeriodo(); pintar(); avisarCambio();
     aviso(fuera ? "Pago movido a " + MESES[+m.fecha.slice(5, 7) - 1] + " " + m.fecha.slice(0, 4) + " ✓" : "Pago actualizado ✓", "success");
   }
 
@@ -203,21 +274,22 @@
 
     // Hoja de detalle
     titulo(ws, "Ingresos — " + per.titulo, "Jans Photograph · un renglón por pago recibido · generado el " + h);
-    var cols = [["Fecha de pago", 13], ["Concepto", 18], ["Origen", 12], ["N.º", 12], ["Factura", 10], ["Cliente", 26], ["Cédula / RUC", 16], ["Plan", 34], ["Método", 15], ["Monto", 13], ["Total de la venta", 14], ["Saldo a la fecha del reporte", 16], ["Estado", 13], ["Fecha por confirmar", 13]];
+    var cols = [["Fecha de pago", 13], ["Tipo de pago", 18], ["Origen", 12], ["N.º", 12], ["Factura", 10], ["Cliente", 26], ["Cédula / RUC", 16], ["Plan", 34], ["Método", 15], ["Monto", 13], ["Total de la venta", 14], ["Saldo a la fecha del reporte", 16], ["Estado", 13], ["Fecha por confirmar", 13], ["Fecha de sesión", 13], ["Estado de la venta", 30]];
     cols.forEach(function (c, i) { ws.getColumn(i + 1).width = c[1]; });
     ws.getColumn(13).alignment = { indent: 1 };
     ws.getRow(4).values = cols.map(function (c) { return c[0]; });
     cabecera(ws.getRow(4)); ws.getRow(4).height = 32;
     ["J", "K", "L"].forEach(function (c) { ws.getCell(c + 4).alignment = { horizontal: "right", vertical: "middle", wrapText: true }; });
     lista.forEach(function (m, i) {
-      ws.getRow(5 + i).values = [fechaXls(m.fecha), m.concepto, m.origen, m.numero, m.factura ? String(m.factura) : "", m.cliente, String(m.cedula), m.plan, m.metodo || "Sin especificar", m.monto, m.total, m.saldo, m.estado, m.estimada ? "Sí" : ""];
+      ws.getRow(5 + i).values = [fechaXls(m.fecha), m.concepto, m.origen, m.venta.numero, m.venta.factura, m.venta.cliente, String(m.venta.cedula), m.venta.plan, m.metodo || "Sin especificar", m.monto, m.venta.total, m.venta.saldo, m.venta.estado, m.estimada ? "Sí" : "", m.venta.sesion ? fechaXls(m.venta.sesion) : "", m.venta.pago + (m.venta.completa && m.venta.factura ? " · Factura #" + m.venta.factura : "")];
     });
     var fin = 4 + lista.length;
     for (var f = 5; f <= fin; f++) {
       ws.getCell("A" + f).numFmt = "dd/mm/yyyy"; ws.getCell("A" + f).alignment = { horizontal: "left" };
+      ws.getCell("O" + f).numFmt = "dd/mm/yyyy"; ws.getCell("O" + f).alignment = { horizontal: "left" };
       ["J", "K", "L"].forEach(function (c) { ws.getCell(c + f).numFmt = DINERO; });
     }
-    ws.autoFilter = "A4:N" + fin;
+    ws.autoFilter = "A4:P" + fin;
     // Fuera de la tabla, para que filtrar no la oculte; suma solo lo visible
     ws.getCell("I2").value = "Total"; ws.getCell("I2").font = { name: "Calibri", bold: true }; ws.getCell("I2").alignment = { horizontal: "right" };
     ws.getCell("J2").value = { formula: "SUBTOTAL(109,J5:J" + fin + ")", result: suma(lista) };
@@ -259,7 +331,7 @@
       return { nombre: n, lista: lista.filter(function (m) { return +m.fecha.slice(5, 7) === i + 1; }), crit: function () { return R("A") + ',">="&DATE(' + per.anio + "," + (i + 1) + ",1)," + R("A") + ',"<"&DATE(' + per.anio + "," + (i + 2) + ",1)"; } };
     }), true);
     seccion("Por método de pago", grupos("metodo", "I"), true);
-    seccion("Por concepto", grupos("concepto", "B"), true);
+    seccion("Por tipo de pago", grupos("concepto", "B"), true);
     seccion("Por origen", grupos("origen", "C"), true);
     var est = lista.filter(function (m) { return m.estimada; }).length;
     if (est) { rs.getCell("A" + y).value = est + (est === 1 ? " pago tiene" : " pagos tienen") + " fecha estimada: revísala en la columna «Fecha por confirmar»."; rs.getCell("A" + y).font = { name: "Calibri", italic: true, color: { argb: "FFB45309" } }; }
@@ -268,13 +340,13 @@
   }
 
   async function descargar() {
-    var btn = box.querySelector("#contExcel"), per = elegido(), lista = movs.slice(), texto = btn.textContent;
+    var btn = box.querySelector("#contExcel"), p = per, lista = movs.slice(), texto = btn.textContent;
     btn.disabled = true; btn.textContent = "Creando Excel…";
     try {
-      var datos = await libro(await libreria(), lista, per).xlsx.writeBuffer();
+      var datos = await libro(await libreria(), lista, p).xlsx.writeBuffer();
       var a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([datos], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-      a.download = per.archivo + ".xlsx";
+      a.download = p.archivo + ".xlsx";
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
       aviso("Excel descargado ✓", "success");
@@ -287,17 +359,15 @@
 
   window.JansContabilidad = {
     init: function (op) {
-      sb = op.sb; box = op.contenedor; aviso = op.aviso || function () {};
-      if (!box) return;
-      var h = hoy().split("-").map(Number), anios = [];
-      for (var a = h[0]; a >= 2024; a--) anios.push(a);
+      sb = op.sb; box = op.contenedor; aviso = op.aviso || function () {}; alCambiar = op.alCambiar || function () {};
+      var h = hoy().split("-").map(Number);
+      per = periodo(h[0], h[1]);
       box.innerHTML = '<style>#contabilidad .cont-filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}#contabilidad select,#contabilidad input[type=date]{background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font-family:var(--font);font-size:.82rem;padding:7px 10px;color-scheme:dark}' +
         "#contabilidad .cont-datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}#contabilidad .cont-dato{background:var(--dark);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:3px}#contabilidad .cont-dato span,#contabilidad .cont-dato small,#contabilidad .cont-nota,#contabilidad .cont-sub{color:var(--gray-l);font-size:.76rem}#contabilidad .cont-dato strong{font-size:1.25rem}" +
-        "#contabilidad .cont-aviso{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);border-radius:10px;padding:10px 14px;font-size:.82rem;margin-bottom:14px;line-height:1.5}#contabilidad .cont-est input[type=date]{border-color:#f59e0b}</style>" +
-        '<div class="cont-filtros"><select id="contMes" aria-label="Mes"><option value="0">Todo el año</option>' + MESES.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === h[1] ? " selected" : "") + ">" + m + "</option>"; }).join("") + '</select><select id="contAnio" aria-label="Año">' + anios.map(function (x) { return "<option>" + x + "</option>"; }).join("") +
-        '</select><button type="button" class="btn btn-sm btn-pink" id="contExcel" disabled>⬇ Excel del mes</button></div><div id="contCuerpo"></div>';
-      box.querySelector("#contMes").addEventListener("change", refrescar);
-      box.querySelector("#contAnio").addEventListener("change", refrescar);
+        "#contabilidad .cont-aviso{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);border-radius:10px;padding:10px 14px;font-size:.82rem;margin-bottom:14px;line-height:1.5}#contabilidad .cont-est input[type=date]{border-color:#f59e0b}" +
+        "#contabilidad .cont-tipos{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}#contabilidad .cont-tipos button{background:var(--dark);border:1px solid var(--border);border-radius:50px;color:var(--gray-l);font:600 .82rem var(--font);padding:9px 16px;cursor:pointer}#contabilidad .cont-tipos button[aria-pressed=true]{background:var(--pink);border-color:var(--pink);color:#fff}#contabilidad .cont-tipos button:focus-visible{outline:2px solid var(--pink-l);outline-offset:2px}#contabilidad .cont-tipos span{opacity:.75;font-weight:400}" +
+        "#contabilidad .cont-tipo{border-radius:50px;padding:3px 10px;font-size:.74rem;font-weight:700}#contabilidad .cont-tipo.ab{background:rgba(245,158,11,.15);color:#fcd34d}#contabilidad .cont-tipo.to{background:rgba(34,197,94,.15);color:#86efac}#contabilidad .cont-tipo.aj{background:rgba(239,68,68,.15);color:#fca5a5}</style>" +
+        '<div class="cont-filtros"><button type="button" class="btn btn-sm btn-pink" id="contExcel" disabled>⬇ Excel del mes</button></div><div id="contCuerpo"></div>';
       box.querySelector("#contExcel").addEventListener("click", descargar);
       var cuerpo = box.querySelector("#contCuerpo");
       cuerpo.addEventListener("change", function (e) {
@@ -311,9 +381,13 @@
         } else corregir(id, { metodo: e.target.value });
       });
       cuerpo.addEventListener("click", function (e) {
+        var f = e.target.closest("[data-filtro]");
+        if (f) { filtro = f.dataset.filtro; dibujar(); cuerpo.querySelector('[data-filtro="' + filtro + '"]').focus({ preventScroll: true }); return; }
         var b = e.target.closest("[data-ok]"); if (b) corregir(+b.closest("tr").dataset.id, { estimada: false });
       });
-      refrescar();
-    }
+    },
+    cargar: cargar,
+    ver: function (anio, mes) { per = periodo(anio, mes); if (listo || fallo) { delPeriodo(); dibujar(); } },
+    hoy: hoy, money: money, dma: dma, suma: suma, MESES: MESES
   };
 })();

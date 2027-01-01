@@ -257,7 +257,8 @@ const stepEmail = $("stepEmail");
 const stepPass = $("stepPass");
 
 let sbClient = null;
-let verifiedEmail = null;   // correo que pasó el paso 1
+let loginEmail = null;   // correo escrito en el paso 1 (no se comprueba hasta enviar la contraseña)
+const DATOS_MAL = "El usuario o contraseña son incorrectos.";
 
 try {
   if (window.supabase && typeof window.supabase.createClient === "function") {
@@ -296,12 +297,12 @@ function goToStep(n) {
   stepEmail.hidden = n !== 1;
   stepPass.hidden = n !== 2;
   if (n === 1) {
-    verifiedEmail = null;
+    loginEmail = null;
     $("loginPass").value = "";
     $("loginUser").focus();
   } else {
-    $("emailChipText").textContent = verifiedEmail;
-    $("loginUserHidden").value = verifiedEmail;
+    $("emailChipText").textContent = loginEmail;
+    $("loginUserHidden").value = loginEmail;
     $("loginPass").focus();
   }
 }
@@ -335,7 +336,7 @@ async function sessionIsAdmin() {
 /* ---------- Si ya hay sesión válida de admin, entrar directo ---------- */
 (async function checkExistingSession() {
   const params = new URLSearchParams(location.search);
-  if (params.get("e") === "noadmin") showError("Esta cuenta no tiene acceso al panel de administración.");
+  if (params.get("e") === "noadmin") showError(DATOS_MAL);
   if (params.get("e") === "expirada") showError("Tu sesión expiró. Vuelve a iniciar sesión.");
   if (params.get("e") === "inactividad") showError("Se cerró la sesión por inactividad.");
   if (!sbClient) { purgeLeftovers(); return; }
@@ -347,7 +348,7 @@ async function sessionIsAdmin() {
   purgeLeftovers();
 })();
 
-/* ---------- PASO 1: validar correo ---------- */
+/* ---------- PASO 1: correo ---------- */
 stepEmail.addEventListener("submit", async ev => {
   ev.preventDefault();
   clearError();
@@ -359,35 +360,32 @@ stepEmail.addEventListener("submit", async ev => {
     return showError("Escribe un correo válido.");
   }
 
+  // Cualquier correo pasa al paso 2: aquí no se dice si tiene acceso o no
   const btn = $("emailBtn");
-  setBusy(btn, true, "Verificando...");
-  try {
-    const { data, error } = await sbClient.rpc("verificar_correo_admin", { p_email: email });
-    if (error) throw error;
-    if (data && data.bloqueado) {
-      shake();
-      return showError(lockedMessage(data.minutos || 15));
-    }
-    if (!data || data.permitido !== true) {
-      shake();
-      const r = data && typeof data.restantes === "number" ? data.restantes : null;
-      return showError("Este correo no tiene acceso al panel." + (r !== null ? ` ${r} intento(s) restante(s).` : ""));
-    }
-    verifiedEmail = email;
-    goToStep(2);
-  } catch (e) {
-    console.error("verificar_correo_admin:", e);
-    showError("No se pudo verificar el correo. Intenta de nuevo en unos minutos.");
-  } finally {
-    setBusy(btn, false, "Continuar");
+  setBusy(btn, true, "Continuar");
+  const bloqueo = await bloqueado();
+  setBusy(btn, false, "Continuar");
+  if (bloqueo) {
+    shake();
+    return showError(lockedMessage(bloqueo));
   }
+  loginEmail = email;
+  goToStep(2);
 });
+
+/** Minutos que faltan si hubo demasiados intentos; 0 si se puede continuar (o si no se pudo consultar). */
+async function bloqueado() {
+  try {
+    const { data, error } = await sbClient.rpc("login_bloqueado");
+    return error ? 0 : Number(data) || 0;
+  } catch (e) { return 0; }
+}
 
 /* ---------- PASO 2: contraseña ---------- */
 stepPass.addEventListener("submit", async ev => {
   ev.preventDefault();
   clearError();
-  if (!sbClient || !verifiedEmail) return goToStep(1);
+  if (!sbClient || !loginEmail) return goToStep(1);
 
   const password = String($("loginPass").value || "").slice(0, 128);
   if (!password) {
@@ -399,7 +397,13 @@ stepPass.addEventListener("submit", async ev => {
   setBusy(btn, true, "Verificando...");
   let success = false;
   try {
-    const { data, error } = await sbClient.auth.signInWithPassword({ email: verifiedEmail, password });
+    const bloqueo = await bloqueado();
+    if (bloqueo) {
+      goToStep(1);
+      shake();
+      return showError(lockedMessage(bloqueo));
+    }
+    const { data, error } = await sbClient.auth.signInWithPassword({ email: loginEmail, password });
 
     if (!error && data && data.session) {
       // Doble verificación en servidor: la sesión debe pertenecer a un admin
@@ -410,10 +414,13 @@ stepPass.addEventListener("submit", async ev => {
         setTimeout(() => window.location.replace(MASTER_URL), 300);
         return;
       }
-      await sbClient.auth.signOut();
+      // Cuenta real pero sin acceso: se responde igual que con datos incorrectos
+      await sbClient.auth.signOut({ scope: "local" });
+    } else if (error && (error.name === "AuthRetryableFetchError" || !error.status || error.status >= 500)) {
+      return showError("No se pudo conectar con el servidor. Intenta de nuevo en unos minutos.");
+    } else if (error && error.status === 429) {
       shake();
-      goToStep(1);
-      return showError("Esta cuenta no tiene acceso al panel de administración.");
+      return showError("Demasiados intentos. Espera unos minutos e inténtalo de nuevo.");
     }
 
     // Falló la autenticación (cualquier motivo)
@@ -425,8 +432,8 @@ stepPass.addEventListener("submit", async ev => {
       goToStep(1);
       return showError(lockedMessage(15));
     }
-    // Mensaje genérico: no revelar qué dato falló
-    showError("No se pudo iniciar sesión. Verifica tus datos e inténtalo de nuevo." + (info && typeof info.restantes === "number" ? ` ${info.restantes} intento(s) restante(s).` : ""));
+    // El mismo mensaje en todos los casos: no revela si el correo existe
+    showError(DATOS_MAL + (info && typeof info.restantes === "number" ? ` ${info.restantes} intento(s) restante(s).` : ""));
     $("loginPass").focus();
   } catch (e) {
     console.error("login:", e);
