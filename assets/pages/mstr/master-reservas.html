@@ -21,8 +21,9 @@
 <script src="../../js/admin-guard.js"></script>
 <script src="../../js/jans-cms.js"></script>
 <script src="../../js/jans-pager.js"></script>
-<script src="../../js/jans-pdf.js?v=3"></script>
-<script src="../../js/jans-insumos.js"></script>
+<script src="../../js/jans-pdf.js?v=5"></script>
+<script src="../../js/jans-pagos.js"></script>
+<script src="../../js/jans-insumos.js?v=3"></script>
 <header class="topbar">
 <div style="display:flex;align-items:center;gap:12px">
 <a href="../master.html" style="display:flex;align-items:center;gap:8px;text-decoration:none">
@@ -106,7 +107,7 @@
   <div class="nav-submenu" id="navSubConfig">
     <a href="master-config.html?section=company" class="nav-submenu-item" data-section="company" onclick="return navSubmenuClick(event,'company')">Empresa</a>
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
-    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Facturas</a>
+    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Recibos y facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
@@ -272,6 +273,22 @@ document.addEventListener("DOMContentLoaded", () => {
   </div>
 </div>
 
+<div class="modal-overlay" id="conceptosModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="conceptosTitulo" style="max-width:520px">
+    <div class="modal-header">
+      <h3 id="conceptosTitulo">Mis opciones de cobro</h3>
+      <button class="modal-close" onclick="closeModal('conceptosModal')" aria-label="Cerrar">×</button>
+    </div>
+    <p style="font-size:.8rem;color:var(--gray-l);margin-bottom:14px;line-height:1.5">Solo las ves tú en el panel; no aparecen en tu página ni en el formulario de reserva. Si las añades a una reserva, suman al total y salen en su recibo o factura. Cambiar una opción aquí no altera las reservas que ya la tienen.</p>
+    <div id="conceptosLista" style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px"></div>
+    <button type="button" class="btn btn-outline btn-sm" onclick="nuevoConcepto()" style="margin-bottom:18px">+ Nueva opción</button>
+    <div class="btn-row">
+      <button class="btn btn-pink" onclick="saveConceptos()">Guardar</button>
+      <button class="btn btn-outline" onclick="closeModal('conceptosModal')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <main class="main-content" style="padding-top:120px">
 <div id="view-reservas">
         <div class="page-header">
@@ -281,7 +298,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         
         <div style="display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;align-items:center">
-          <input type="search" id="searchRes" placeholder="Buscar por nombre, cédula o # de factura…" aria-label="Buscar reservas por nombre, cédula o número de factura" oninput="resPage=1;renderReservasTable()" style="flex:1;min-width:220px;padding:9px 14px;background:var(--dark);border:1px solid var(--border);border-radius:9px;color:var(--white);font-family:var(--font);outline:none" />
+          <input type="search" id="searchRes" placeholder="Buscar por nombre, cédula o # de recibo o factura…" aria-label="Buscar reservas por nombre, cédula o número de recibo o factura" oninput="resPage=1;renderReservasTable()" style="flex:1;min-width:220px;padding:9px 14px;background:var(--dark);border:1px solid var(--border);border-radius:9px;color:var(--white);font-family:var(--font);outline:none" />
           <select id="filterResStatus" onchange="resPage=1;renderReservasTable()" style="padding:9px 14px;background:var(--dark);border:1px solid var(--border);border-radius:9px;color:var(--white);font-family:var(--font);outline:none">
             <option value="">Todos los estados</option>
             <option value="pending">Pendiente</option>
@@ -638,7 +655,7 @@ async function updateResProceso(id, value) {
 }
 
 function datosInsumos(r) {
-  return { origen: "reserva", id: r.id, detalle: [ r.numero, r.nombre ].filter(Boolean).join(" - "), plan: r.plan, planId: r.planId, extras: r.extras };
+  return { origen: "reserva", id: r.id, detalle: [ r.numero, r.nombre ].filter(Boolean).join(" - "), plan: r.plan, planId: r.planId, planInsumos: r.planDatos?.insumos, extras: r.extras };
 }
 
 function avisarInsumos(res, base) {
@@ -863,6 +880,8 @@ async function syncReservasFromSupabase() {
         cancelado: remote.cancelado || prev.cancelado || 0,
         costoExterior: remote.costo_exterior || remote.costoExterior || prev.costoExterior || 0,
         costoTransporte: remote.costo_transporte != null ? remote.costo_transporte : prev.costoTransporte || 0,
+        planDatos: remote.plan_datos || null,
+        planPagos: remote.plan_pagos,   // undefined si falta ejecutar 13-pago-a-plazos.sql
         planId: remote.plan_id || prev.planId || "",
         planUbicacion: remote.plan_ubicacion || prev.planUbicacion || "",
         bloqueoAntes: remote.bloqueo_antes != null ? remote.bloqueo_antes : prev.bloqueoAntes != null ? prev.bloqueoAntes : 2,
@@ -919,7 +938,13 @@ async function pushReservaToSupabase(r) {
       proceso: r.proceso || "",
       clientId: r.clientId || null
     };
+    if (r.planPagos !== undefined) payload.plan_pagos = r.planPagos;
     let {error: error} = await sbClient.from("reservas").update(payload).eq("id", r.id);
+    if (error && /plan_pagos/.test(error.message || "")) {
+      delete payload.plan_pagos;
+      ({error: error} = await sbClient.from("reservas").update(payload).eq("id", r.id));
+      if (r.planPagos) setTimeout(() => showToast("Se guardó lo pagado, pero no el detalle de los plazos: falta ejecutar 13-pago-a-plazos.sql en Supabase", "error"), 400);
+    }
     if (error && /clientId/.test(error.message || "")) {
       // La columna aún no existe (falta ejecutar 5-fase5-historial.sql): guardar el resto igual
       console.warn("Falta la columna reservas.clientId — ejecuta 5-fase5-historial.sql");
@@ -1031,7 +1056,7 @@ function renderReservasTable(highlightId) {
     const pagado = resAbono(r) + resCancelado(r);
     const esEntregado = r.proceso === "Entregado";
     const procesoColor = getProcesoColor(r.proceso);
-    return `\n    <tr id="resrow-${escapeHtml(r.id)}" style="${esEntregado ? "background:rgba(34,197,94,0.12)" : ""}">\n      <td>\n        <span style="font-family:monospace;font-size:0.78rem;color:var(--pink-l);font-weight:700">${escapeHtml(r.numero) || "—"}</span>\n        ${r.facturaNumero ? `<div style="font-size:0.68rem;color:#86efac;margin-top:2px">Fact. #${escapeHtml(r.facturaNumero)}</div>` : ""}\n      </td>\n      <td>\n        <div style="font-weight:600">${escapeHtml(r.nombre)}</div>\n        <div style="font-size:.75rem;color:var(--gray-l)">${escapeHtml(r.tel)}</div>${r.clientId ? `<div style="font-size:.72rem;color:var(--gray)">Céd. ${escapeHtml(r.clientId)}</div>` : ""}\n      </td>\n      <td style="font-size:.88rem">${escapeHtml(r.fechaLabel || r.fecha)}</td>\n      <td style="font-size:.85rem;color:#e91e8c">${r.fechaEspecial ? escapeHtml(r.fechaEspecial) : "—"}</td>\n      <td style="font-size:.88rem">${escapeHtml(r.hora) || "—"}</td>\n      <td style="font-size:.82rem;color:var(--gray-l)">${escapeHtml(r.plan) || "—"}</td>\n      <td style="min-width:150px">\n        <select onchange="updateResProceso('${escapeJsAttr(r.id)}', this.value)" style="width:100%;padding:6px 8px;background:${procesoColor}22;border:1px solid ${procesoColor};border-radius:7px;color:var(--white);font-family:var(--font);font-size:0.78rem;outline:none">\n          ${renderProcesoOptionsHtml(r.proceso)}\n        </select>\n      </td>\n      <td><span class="badge-status ${resStatusClass(r.status)}">${resStatusLabel(r.status)}</span></td>\n      <td style="min-width:110px">\n        ${total > 0 ? `\n          <div style="font-size:.78rem;font-weight:700;color:${pend > 0 ? "#fca5a5" : "#86efac"}">$${pagado.toFixed(2)} / $${total.toFixed(2)}</div>\n          <div style="height:5px;background:var(--dark);border-radius:4px;overflow:hidden;margin-top:3px">\n            <div style="height:100%;width:${prog}%;background:linear-gradient(90deg,var(--pink),var(--pink-l))"></div>\n          </div>\n        ` : '<span style="font-size:.75rem;color:var(--gray)">Sin definir</span>'}\n      </td>\n      <td>\n        <div style="display:flex;gap:5px;flex-wrap:wrap">\n          <button class="btn btn-sm btn-outline" onclick="viewReserva('${escapeJsAttr(r.id)}')">Ver</button>\n          <button class="btn btn-sm btn-outline" onclick="openEditReserva('${escapeJsAttr(r.id)}')">✏</button>\n        </div>\n      </td>\n    </tr>`;
+    return `\n    <tr id="resrow-${escapeHtml(r.id)}" style="${esEntregado ? "background:rgba(34,197,94,0.12)" : ""}">\n      <td>\n        <span style="font-family:monospace;font-size:0.78rem;color:var(--pink-l);font-weight:700">${escapeHtml(r.numero) || "—"}</span>\n        ${r.facturaNumero ? `<div style="font-size:0.68rem;color:#86efac;margin-top:2px">${docReserva(r) || "Doc."} #${escapeHtml(r.facturaNumero)}</div>` : ""}\n      </td>\n      <td>\n        <div style="font-weight:600">${escapeHtml(r.nombre)}</div>\n        <div style="font-size:.75rem;color:var(--gray-l)">${escapeHtml(r.tel)}</div>${r.clientId ? `<div style="font-size:.72rem;color:var(--gray)">Céd. ${escapeHtml(r.clientId)}</div>` : ""}\n      </td>\n      <td style="font-size:.88rem">${escapeHtml(r.fechaLabel || r.fecha)}</td>\n      <td style="font-size:.85rem;color:#e91e8c">${r.fechaEspecial ? escapeHtml(r.fechaEspecial) : "—"}</td>\n      <td style="font-size:.88rem">${escapeHtml(r.hora) || "—"}</td>\n      <td style="font-size:.82rem;color:var(--gray-l)">${escapeHtml(r.plan) || "—"}</td>\n      <td style="min-width:150px">\n        <select onchange="updateResProceso('${escapeJsAttr(r.id)}', this.value)" style="width:100%;padding:6px 8px;background:${procesoColor}22;border:1px solid ${procesoColor};border-radius:7px;color:var(--white);font-family:var(--font);font-size:0.78rem;outline:none">\n          ${renderProcesoOptionsHtml(r.proceso)}\n        </select>\n      </td>\n      <td><span class="badge-status ${resStatusClass(r.status)}">${resStatusLabel(r.status)}</span></td>\n      <td style="min-width:110px">\n        ${total > 0 ? `\n          <div style="font-size:.78rem;font-weight:700;color:${pend > 0 ? "#fca5a5" : "#86efac"}">$${pagado.toFixed(2)} / $${total.toFixed(2)}</div>\n          <div style="height:5px;background:var(--dark);border-radius:4px;overflow:hidden;margin-top:3px">\n            <div style="height:100%;width:${prog}%;background:linear-gradient(90deg,var(--pink),var(--pink-l))"></div>\n          </div>\n        ` : '<span style="font-size:.75rem;color:var(--gray)">Sin definir</span>'}\n      </td>\n      <td>\n        <div style="display:flex;gap:5px;flex-wrap:wrap">\n          <button class="btn btn-sm btn-outline" onclick="viewReserva('${escapeJsAttr(r.id)}')">Ver</button>\n          <button class="btn btn-sm btn-outline" onclick="openEditReserva('${escapeJsAttr(r.id)}')">✏</button>\n        </div>\n      </td>\n    </tr>`;
   }).join("");
   if (highlightId) {
     const row = document.getElementById("resrow-" + highlightId);
@@ -1046,6 +1071,16 @@ function renderReservasTable(highlightId) {
   }
 }
 
+let plazosRes = null, resModalId = "";
+const valorDe = id => document.getElementById(id)?.value || "";
+function ponerValor(id, v) {
+  const e = document.getElementById(id);
+  if (e.tagName === "SELECT" && v && ![ ...e.options ].some(o => o.value === v)) e.add(new Option(v, v));
+  e.value = v;
+}
+/** "Factura" si está pagada completa, "Recibo" si hay algún pago, "" si todavía no hay ninguno. */
+const docReserva = r => JansPagos.doc(resTotal(r), resAbono(r) + resCancelado(r));
+
 function viewReserva(id) {
   const r = allReservas.find(x => x.id === id);
   if (!r) return;
@@ -1059,8 +1094,24 @@ function viewReserva(id) {
   }
   const waMsg = encodeURIComponent("¡Hola " + r.nombre + "! 📸\n" + "Tu reserva ha sido confirmada:\n" + "Fecha: " + (r.fechaLabel || r.fecha) + "\n" + "Hora: " + r.hora + "\n" + (r.plan ? "Plan: " + r.plan + "\n" : "") + "\n¡Te esperamos! — Jans Photograph");
   const total = resTotal(r), abono = resAbono(r), cancelado = resCancelado(r), pend = resPendiente(r), prog = resProgress(r);
-  document.getElementById("reservaModalBody").innerHTML = `\n    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px">\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em"># Cotización</div><div style="font-weight:700;color:var(--pink-l);font-family:monospace">${escapeHtml(r.numero) || "—"}</div></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Estado</div><span id="resStatusBadge" class="badge-status ${resStatusClass(r.status)}">${resStatusLabel(r.status)}</span></div>\n      ${r.facturaNumero ? `<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Factura</div><div style="font-weight:700;color:#86efac;font-family:monospace">#${escapeHtml(r.facturaNumero)}</div></div>` : ""}\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Cliente</div><div style="font-weight:700">${escapeHtml(r.nombre)} ${copyBtnHTML(r.nombre, "Nombre")}</div></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Padre/Madre o tutor <span style="color:var(--gray);font-weight:400">(si aplica)</span></div><input type="text" id="resTutorInput" value="${escapeHtml(r.tutor || "")}" placeholder="Sin especificar" style="margin-top:4px;width:100%;padding:7px 10px;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font-family:var(--font);font-size:0.88rem;outline:none" /></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Cédula / RUC <span style="color:var(--gray);font-weight:400">(para buscar en el historial)</span></div><input type="text" id="resCedulaInput" maxlength="30" value="${escapeHtml(r.clientId || "")}" placeholder="Ej. 8-888-8888" style="margin-top:4px;width:100%;padding:7px 10px;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font-family:var(--font);font-size:0.88rem;outline:none" /></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Teléfono</div><div>${escapeHtml(r.tel) || "—"} ${r.tel ? copyBtnHTML(r.tel, "Teléfono") : ""}</div></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Email</div><div>${escapeHtml(r.email) || "—"} ${r.email ? copyBtnHTML(r.email, "Email") : ""}</div></div>\n      ${r.cumpleanos ? `<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Cumpleaños</div><div>${escapeHtml(r.cumpleanos)}</div></div>` : ""}\n      ${r.fechaEspecial ? `<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">🎉 Fecha especial</div><div style="font-weight:600;color:#e91e8c">${escapeHtml(r.fechaEspecial)}</div></div>` : ""}\n      ${r.exterior ? `<div style="grid-column:1/-1"><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">📍 Sesión exterior</div><div style="font-weight:600;color:#f59e0b">${escapeHtml(r.lugar) || "Lugar no especificado"}</div><div style="font-size:0.72rem;color:var(--gray);margin-top:2px">Se aplica costo adicional por desplazamiento</div></div>` : ""}\n      ${r.personasAdicionales > 0 ? `<div style="grid-column:1/-1"><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">👥 Personas adicionales</div><div style="font-weight:600;color:#e91e8c">${r.personasAdicionales} persona${r.personasAdicionales > 1 ? "s" : ""} — <span style="color:#86efac">+$${(r.costoPersonas || 0).toFixed(2)}</span></div></div>` : ""}\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">📋 Fecha de reservación</div><div style="font-weight:600">${escapeHtml(r.createdAt) || "—"}</div></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">📸 Fecha de sesión</div><div style="font-weight:600;color:var(--pink-l)">${escapeHtml(r.fechaLabel || r.fecha) || "—"}</div></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">🕐 Hora de sesión</div><div style="font-weight:600;color:var(--pink-l)">${escapeHtml(r.hora) || "—"}</div></div>\n      <div style="grid-column:1/-1"><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Plan</div><div>${escapeHtml(r.plan) || "—"}</div></div>\n    </div>\n    ${r.notas ? `<div style="background:var(--dark);border-radius:9px;padding:12px 15px;font-size:.85rem;color:var(--gray-l);margin-bottom:20px"><strong style="color:var(--white)">Notas:</strong> ${escapeHtml(r.notas)}</div>` : ""}\n\n    <hr class="section-divider" />\n    <span class="section-label-sm">Plan y Servicios Adicionales</span>\n    <div style="background:var(--dark);border-radius:10px;padding:12px 14px;margin-bottom:10px">\n      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;padding:4px 0">\n        <span>${escapeHtml(r.plan) || "Sin plan principal"}</span>\n        <span style="font-weight:700">$${resPlanPrice(r).toFixed(2)}</span>\n      </div>\n      ${r.personasAdicionales > 0 ? `\n      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;padding:4px 0;color:var(--gray-l)">\n        <span>+${r.personasAdicionales} persona(s) adicional(es)</span>\n        <span style="font-weight:700;color:#fbbf24">$${(r.costoPersonas || 0).toFixed(2)}</span>\n      </div>` : ""}\n      ${r.exterior && r.costoExterior > 0 ? `\n      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;padding:4px 0;color:var(--gray-l)">\n        <span>Sesión exterior — ${escapeHtml(r.lugar) || ""}</span>\n        <span style="font-weight:700;color:#86efac">$${(r.costoExterior || 0).toFixed(2)}</span>\n      </div>` : ""}\n      ${r.exterior && !r.costoExterior ? `\n      <div style="font-size:0.78rem;color:#fbbf24;margin-top:4px">⚠ Costo de exterior pendiente — edita la reserva para asignarlo</div>\n      ` : ""}\n      <div id="resExtrasList">${renderResExtrasList(r)}</div>\n    </div>\n    <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:10px;flex-wrap:wrap">\n      <div class="field" style="flex:1;min-width:200px;margin-bottom:0">\n        <label>Añadir del catálogo</label>\n        <select id="resExtraSelect">${renderExtrasOptions()}</select>\n      </div>\n      <button class="btn btn-outline" onclick="addResExtra('${r.id}')" style="margin-bottom:1px">+ Añadir</button>\n    </div>\n    <div style="background:var(--dark);border-radius:10px;padding:12px 14px;margin-bottom:16px">\n      <div style="font-size:0.78rem;font-weight:600;color:var(--gray-l);margin-bottom:8px">\n        🛠️ O crea un artefacto/servicio personalizado (solo para esta reserva)\n      </div>\n      <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">\n        <div class="field" style="flex:2;min-width:160px;margin-bottom:0">\n          <label>Nombre</label>\n          <input type="text" id="resExtraCustomNombre" placeholder="Ej. Edición momentánea" />\n        </div>\n        <div class="field" style="flex:1;min-width:100px;margin-bottom:0">\n          <label>Precio ($)</label>\n          <input type="number" id="resExtraCustomPrecio" min="0" step="0.01" placeholder="5.00" />\n        </div>\n        <button class="btn btn-outline" onclick="addResExtraCustom('${r.id}')" style="margin-bottom:1px">+ Añadir</button>\n      </div>\n    </div>\n    ${r.exterior ? `\n    <div style="background:rgba(34,197,94,0.06);border:1px solid rgba(34,197,94,0.2);border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:.82rem;color:var(--gray-l)">\n      🌿 Sesión en exterior${r.lugar ? " — <strong style=\"color:var(--white)\">" + escapeHtml(r.lugar) + "</strong>" : ""}. Plan ${r.planUbicacion === "exterior" ? "de exterior (sin tarifa de cambio)" : r.planUbicacion === "ambos" ? "de estudio o exterior (sin tarifa de cambio, solo transporte)" : "de estudio: aplica tarifa de exterior + transporte"}.\n    </div>\n    <div class="form-row" style="margin-bottom:16px">\n      <div class="field" style="margin-bottom:0">\n        <label>Tarifa de exterior ($)</label>\n        <input type="number" id="resCostoExterior" min="0" step="0.01" value="${r.costoExterior || 0}" />\n      </div>\n      <div class="field" style="margin-bottom:0">\n        <label>Costo de transporte ($) <span style="color:var(--gray);font-weight:400">(según distancia)</span></label>\n        <input type="number" id="resCostoTransporte" min="0" step="0.01" value="${r.costoTransporte || 0}" />\n      </div>\n    </div>` : ""}\n\n    <hr class="section-divider" />\n    <span class="section-label-sm">Control Financiero</span>\n    <div class="form-row">\n      <div class="field">\n        <label>Total (auto-calculado) ($)</label>\n        <input type="number" id="resTotalInput" min="0" step="0.01" value="${total.toFixed(2)}" readonly style="opacity:0.7;cursor:not-allowed" />\n      </div>\n      <div class="field">\n        <label>Abono realizado ($)</label>\n        <input type="number" id="resAbonoInput" min="0" step="0.01" value="${abono}" oninput="updateResPendienteLive('${r.id}')" />\n      </div>\n    </div>\n    <div class="form-row">\n      <div class="field">\n        <label>Total cancelado ($)</label>\n        <input type="number" id="resCanceladoInput" min="0" step="0.01" value="${cancelado}" oninput="updateResPendienteLive('${r.id}')" />\n      </div>\n      <div class="field">\n        <label>Pendiente por pagar ($)</label>\n        <input type="number" id="resPendienteInput" value="${pend.toFixed(2)}" readonly style="opacity:0.7;cursor:not-allowed;font-weight:700;color:${pend > 0 ? "#fca5a5" : "#86efac"}" />\n      </div>\n    </div>\n    <div class="form-row">\n      <div class="field">\n        <label>Método de abono <span style="color:var(--gray);font-weight:400">(edítalo si el cliente se equivocó)</span></label>\n        <select id="resMetodoAbonoInput">\n          <option value="" ${!r.metodoAbono ? "selected" : ""}>Sin especificar</option>\n          <option value="Yappy" ${r.metodoAbono === "Yappy" ? "selected" : ""}>Yappy</option>\n          <option value="Efectivo" ${r.metodoAbono === "Efectivo" ? "selected" : ""}>Efectivo</option>\n          <option value="Otro" ${r.metodoAbono === "Otro" ? "selected" : ""}>Otro</option>\n        </select>\n      </div>\n      <div class="field">\n        <label>Método de cancelación <span style="color:var(--gray);font-weight:400">(solo control interno)</span></label>\n        <select id="resMetodoCancelacionInput">\n          <option value="" ${!r.metodoCancelacion ? "selected" : ""}>Sin especificar</option>\n          <option value="Yappy" ${r.metodoCancelacion === "Yappy" ? "selected" : ""}>Yappy</option>\n          <option value="Efectivo" ${r.metodoCancelacion === "Efectivo" ? "selected" : ""}>Efectivo</option>\n          <option value="Otro" ${r.metodoCancelacion === "Otro" ? "selected" : ""}>Otro</option>\n        </select>\n      </div>\n    </div>\n    <div id="resFinancialSummary" style="background:var(--dark);border-radius:10px;padding:14px 16px;margin-bottom:16px">${renderResFinancialSummary(total, abono, cancelado, pend, prog)}</div>\n\n    <hr class="section-divider" />\n    <span class="section-label-sm">Cambiar Estado</span>\n    <div class="btn-row" style="flex-wrap:wrap;margin-bottom:16px">\n      <button class="btn btn-sm ${r.status === "pending" ? "btn-pink" : "btn-outline"}" data-status="pending"   onclick="changeResStatus('${r.id}','pending'   )">Pendiente</button>\n      <button class="btn btn-sm ${r.status === "confirmed" ? "btn-green" : "btn-outline"}" data-status="confirmed" onclick="changeResStatus('${r.id}','confirmed' )">Confirmada</button>\n      <button class="btn btn-sm ${r.status === "completed" ? "btn-green" : "btn-outline"}" data-status="completed" onclick="changeResStatus('${r.id}','completed' )">Completada</button>\n      <button class="btn btn-sm ${r.status === "postponed" ? "btn-amber" : "btn-outline"}" data-status="postponed" onclick="changeResStatus('${r.id}','postponed' )">Aplazada</button>\n      <button class="btn btn-sm ${r.status === "declined" ? "btn-red" : "btn-outline"}" data-status="declined"  onclick="changeResStatus('${r.id}','declined'  )">Declinada</button>\n      <button class="btn btn-sm ${r.status === "cancelled" ? "btn-red" : "btn-outline"}" data-status="cancelled" onclick="changeResStatus('${r.id}','cancelled' )">Cancelada</button>\n    </div>\n\n    \x3c!-- Rango de horas a bloquear en el calendario de reservas --\x3e\n    <div style="background:var(--dark);border-radius:10px;padding:12px 14px;margin-bottom:16px">\n      <div style="font-size:0.78rem;font-weight:600;color:var(--gray-l);margin-bottom:10px">\n        🔒 Bloqueo alrededor de la sesión (${escapeHtml(r.hora) || "—"})\n      </div>\n      <div class="field" style="margin-bottom:10px">\n        <label>Unidad de bloqueo</label>\n        <select id="resBloqueoUnidad" onchange="toggleResBloqueoUnidad()">\n          <option value="horas"   ${(r.bloqueoUnidad || "horas") === "horas" ? "selected" : ""}>Horas</option>\n          <option value="minutos" ${(r.bloqueoUnidad || "horas") === "minutos" ? "selected" : ""}>Minutos</option>\n          <option value="dia"     ${(r.bloqueoUnidad || "horas") === "dia" ? "selected" : ""}>Día completo</option>\n        </select>\n      </div>\n      <div class="form-row" id="resBloqueoCantidadRow" style="${(r.bloqueoUnidad || "horas") === "dia" ? "display:none" : ""}">\n        <div class="field" style="margin-bottom:0">\n          <label id="resBloqueoAntesLabel">${r.bloqueoUnidad === "minutos" ? "Minutos" : "Horas"} antes</label>\n          <input type="number" id="resBloqueoAntes" min="0" max="1440" step="1" value="${r.bloqueoAntes != null ? r.bloqueoAntes : 2}" />\n        </div>\n        <div class="field" style="margin-bottom:0">\n          <label id="resBloqueoDespuesLabel">${r.bloqueoUnidad === "minutos" ? "Minutos" : "Horas"} después</label>\n          <input type="number" id="resBloqueoDespues" min="0" max="1440" step="1" value="${r.bloqueoDespues != null ? r.bloqueoDespues : 2}" />\n        </div>\n      </div>\n      <div style="font-size:0.72rem;color:var(--gray);margin-top:8px">Solo aplica cuando la reserva está <strong>Confirmada</strong> o <strong>Completada</strong>. "Día completo" bloquea todas las horas disponibles ese día. En "Minutos", como el calendario público solo ofrece franjas de una hora, el sistema redondea hacia arriba a la hora más cercana. Recuerda pulsar <strong style="color:var(--white)">Guardar</strong>.</div>\n    </div>\n\n    \x3c!-- Sección aplazamiento --\x3e\n    <div id="resPostponeBlock" style="display:${r.status === "postponed" ? "" : "none"}">\n      <div style="background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.25);border-radius:10px;padding:14px 16px;margin-bottom:16px">\n        <div style="font-size:0.82rem;font-weight:600;color:#fbbf24;margin-bottom:10px">\n          📅 Sesión aplazada\n          ${r.fechaOriginal ? `<span style="font-size:0.75rem;color:var(--gray-l);font-weight:400;margin-left:8px">Fecha original: ${escapeHtml(r.fechaOriginal)}</span>` : ""}\n        </div>\n        <div class="form-row">\n          <div class="field" style="margin-bottom:0">\n            <label>Nueva fecha</label>\n            <input type="date" id="resNewFecha" value="${escapeHtml(r.fechaNueva || r.fecha || "")}" />\n          </div>\n          <div class="field" style="margin-bottom:0">\n            <label>Nueva hora</label>\n            <input type="time" id="resNewHora" value="${to24h(r.horaNueva || r.hora || "")}" />\n          </div>\n        </div>\n        <div style="font-size:0.75rem;color:var(--gray);margin-top:8px">El estado de la reserva se mantiene como <strong style="color:#fbbf24">Aplazada</strong>. Guarda los cambios para aplicar la nueva fecha.</div>\n        <div style="margin-top:12px">\n          <button class="btn btn-amber btn-sm" onclick="applyPostpone('${r.id}')">\n            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>\n            Guardar nueva fecha\n          </button>\n        </div>\n`;
-  document.getElementById("reservaModalFooter").innerHTML = `\n    <button class="btn btn-pink" onclick="saveReservaChanges('${r.id}')">\n      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>\n      Guardar\n    </button>\n    <button class="btn btn-outline" onclick="generateConfirmationPDF('${r.id}')">\n      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>\n      PDF\n    </button>\n    <button class="btn btn-outline" onclick="generateInvoicePDF('${r.id}')">\n      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>\n      Factura\n    </button>\n    <button class="btn btn-blue" onclick="openReservaScan('${r.id}')">\n      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="1" y="4" width="4" height="16"/><rect x="7" y="4" width="2" height="16"/><rect x="11" y="4" width="4" height="16"/><rect x="17" y="4" width="2" height="16"/><rect x="21" y="4" width="2" height="16"/></svg>\n      Insumos\n    </button>\n    <button class="btn btn-outline" onclick="openEditReserva('${r.id}');closeModal('reservaModal')">✏ Editar</button>\n    <button class="btn btn-ghost" onclick="closeModal('reservaModal')">Cancelar</button>\n    <button class="btn btn-red" onclick="deleteReserva('${r.id}')">🗑</button>`;
+  document.getElementById("reservaModalBody").innerHTML = `\n    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px">\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em"># Cotización</div><div style="font-weight:700;color:var(--pink-l);font-family:monospace">${escapeHtml(r.numero) || "—"}</div></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Estado</div><span id="resStatusBadge" class="badge-status ${resStatusClass(r.status)}">${resStatusLabel(r.status)}</span></div>\n      ${r.facturaNumero ? `<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">${docReserva(r) || "Documento"}</div><div style="font-weight:700;color:#86efac;font-family:monospace">#${escapeHtml(r.facturaNumero)}</div></div>` : ""}\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Cliente</div><div style="font-weight:700">${escapeHtml(r.nombre)} ${copyBtnHTML(r.nombre, "Nombre")}</div></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Padre/Madre o tutor <span style="color:var(--gray);font-weight:400">(si aplica)</span></div><input type="text" id="resTutorInput" value="${escapeHtml(r.tutor || "")}" placeholder="Sin especificar" style="margin-top:4px;width:100%;padding:7px 10px;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font-family:var(--font);font-size:0.88rem;outline:none" /></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Cédula / RUC <span style="color:var(--gray);font-weight:400">(para buscar en el historial)</span></div><input type="text" id="resCedulaInput" maxlength="30" value="${escapeHtml(r.clientId || "")}" placeholder="Ej. 8-888-8888" style="margin-top:4px;width:100%;padding:7px 10px;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font-family:var(--font);font-size:0.88rem;outline:none" /></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Teléfono</div><div>${escapeHtml(r.tel) || "—"} ${r.tel ? copyBtnHTML(r.tel, "Teléfono") : ""}</div></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Email</div><div>${escapeHtml(r.email) || "—"} ${r.email ? copyBtnHTML(r.email, "Email") : ""}</div></div>\n      ${r.cumpleanos ? `<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Cumpleaños</div><div>${escapeHtml(r.cumpleanos)}</div></div>` : ""}\n      ${r.fechaEspecial ? `<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">🎉 Fecha especial</div><div style="font-weight:600;color:#e91e8c">${escapeHtml(r.fechaEspecial)}</div></div>` : ""}\n      ${r.exterior ? `<div style="grid-column:1/-1"><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">📍 Sesión exterior</div><div style="font-weight:600;color:#f59e0b">${escapeHtml(r.lugar) || "Lugar no especificado"}</div><div style="font-size:0.72rem;color:var(--gray);margin-top:2px">Se aplica costo adicional por desplazamiento</div></div>` : ""}\n      ${r.personasAdicionales > 0 ? `<div style="grid-column:1/-1"><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">👥 Personas adicionales</div><div style="font-weight:600;color:#e91e8c">${r.personasAdicionales} persona${r.personasAdicionales > 1 ? "s" : ""} — <span style="color:#86efac">+$${(r.costoPersonas || 0).toFixed(2)}</span></div></div>` : ""}\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">📋 Fecha de reservación</div><div style="font-weight:600">${escapeHtml(r.createdAt) || "—"}</div></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">📸 Fecha de sesión</div><div style="font-weight:600;color:var(--pink-l)">${escapeHtml(r.fechaLabel || r.fecha) || "—"}</div></div>\n      <div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">🕐 Hora de sesión</div><div style="font-weight:600;color:var(--pink-l)">${escapeHtml(r.hora) || "—"}</div></div>\n      <div style="grid-column:1/-1"><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase;letter-spacing:.06em">Plan</div><div>${escapeHtml(r.plan) || "—"}</div></div>\n    </div>\n    ${r.notas ? `<div style="background:var(--dark);border-radius:9px;padding:12px 15px;font-size:.85rem;color:var(--gray-l);margin-bottom:20px"><strong style="color:var(--white)">Notas:</strong> ${escapeHtml(r.notas)}</div>` : ""}\n\n    <hr class="section-divider" />\n    <span class="section-label-sm">Plan y Servicios Adicionales</span>\n    <div style="background:var(--dark);border-radius:10px;padding:12px 14px;margin-bottom:10px">\n      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;padding:4px 0">\n        <span>${escapeHtml(r.plan) || "Sin plan principal"}</span>\n        <span style="font-weight:700">$${resPlanPrice(r).toFixed(2)}</span>\n      </div>\n      ${planIncluidoHTML(r.planDatos)}\n      ${r.personasAdicionales > 0 ? `\n      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;padding:4px 0;color:var(--gray-l)">\n        <span>+${r.personasAdicionales} persona(s) adicional(es)</span>\n        <span style="font-weight:700;color:#fbbf24">$${(r.costoPersonas || 0).toFixed(2)}</span>\n      </div>` : ""}\n      ${r.exterior && r.costoExterior > 0 ? `\n      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;padding:4px 0;color:var(--gray-l)">\n        <span>Sesión exterior — ${escapeHtml(r.lugar) || ""}</span>\n        <span style="font-weight:700;color:#86efac">$${(r.costoExterior || 0).toFixed(2)}</span>\n      </div>` : ""}\n      ${r.exterior && !r.costoExterior ? `\n      <div style="font-size:0.78rem;color:#fbbf24;margin-top:4px">⚠ Costo de exterior pendiente — edita la reserva para asignarlo</div>\n      ` : ""}\n      <div id="resExtrasList">${renderResExtrasList(r)}</div>\n    </div>\n    <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:10px;flex-wrap:wrap">\n      <div class="field" style="flex:1;min-width:200px;margin-bottom:0">\n        <label>Añadir del catálogo</label>\n        <select id="resExtraSelect">${renderExtrasOptions()}</select>\n      </div>\n      <button class="btn btn-outline" onclick="addResExtra('${r.id}')" style="margin-bottom:1px">+ Añadir</button>\n    </div>\n    <div style="background:var(--dark);border-radius:10px;padding:12px 14px;margin-bottom:16px">\n      <div style="font-size:0.78rem;font-weight:600;color:var(--gray-l);margin-bottom:8px">\n        🛠️ O crea un artefacto/servicio personalizado (solo para esta reserva)\n      </div>\n      <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">\n        <div class="field" style="flex:2;min-width:160px;margin-bottom:0">\n          <label>Nombre</label>\n          <input type="text" id="resExtraCustomNombre" placeholder="Ej. Edición momentánea" />\n        </div>\n        <div class="field" style="flex:1;min-width:100px;margin-bottom:0">\n          <label>Precio ($)</label>\n          <input type="number" id="resExtraCustomPrecio" min="0" step="0.01" placeholder="5.00" />\n        </div>\n        <button class="btn btn-outline" onclick="addResExtraCustom('${r.id}')" style="margin-bottom:1px">+ Añadir</button>\n      </div>\n    </div>\n    ${r.exterior ? `\n    <div style="background:rgba(34,197,94,0.06);border:1px solid rgba(34,197,94,0.2);border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:.82rem;color:var(--gray-l)">\n      🌿 Sesión en exterior${r.lugar ? " — <strong style=\"color:var(--white)\">" + escapeHtml(r.lugar) + "</strong>" : ""}. Plan ${r.planUbicacion === "exterior" ? "de exterior (sin tarifa de cambio)" : r.planUbicacion === "ambos" ? "de estudio o exterior (sin tarifa de cambio, solo transporte)" : "de estudio: aplica tarifa de exterior + transporte"}.\n    </div>\n    <div class="form-row" style="margin-bottom:16px">\n      <div class="field" style="margin-bottom:0">\n        <label>Tarifa de exterior ($)</label>\n        <input type="number" id="resCostoExterior" min="0" step="0.01" value="${r.costoExterior || 0}" />\n      </div>\n      <div class="field" style="margin-bottom:0">\n        <label>Costo de transporte ($) <span style="color:var(--gray);font-weight:400">(según distancia)</span></label>\n        <input type="number" id="resCostoTransporte" min="0" step="0.01" value="${r.costoTransporte || 0}" />\n      </div>\n    </div>` : ""}\n\n    <hr class="section-divider" />\n    <span class="section-label-sm">Control Financiero</span>\n    <div class="form-row">\n      <div class="field">\n        <label>Total (auto-calculado) ($)</label>\n        <input type="number" id="resTotalInput" min="0" step="0.01" value="${total.toFixed(2)}" readonly style="opacity:0.7;cursor:not-allowed" />\n      </div>\n      <div class="field">\n        <label>Abono realizado ($)</label>\n        <input type="number" id="resAbonoInput" min="0" step="0.01" value="${abono}" oninput="updateResPendienteLive('${r.id}')" />\n      </div>\n    </div>\n    <div class="form-row">\n      <div class="field">\n        <label>Total cancelado ($)</label>\n        <input type="number" id="resCanceladoInput" min="0" step="0.01" value="${cancelado}" oninput="updateResPendienteLive('${r.id}')" />\n      </div>\n      <div class="field">\n        <label>Pendiente por pagar ($)</label>\n        <input type="number" id="resPendienteInput" value="${pend.toFixed(2)}" readonly style="opacity:0.7;cursor:not-allowed;font-weight:700;color:${pend > 0 ? "#fca5a5" : "#86efac"}" />\n      </div>\n    </div>\n    <div class="form-row">\n      <div class="field">\n        <label>Método de abono <span style="color:var(--gray);font-weight:400">(edítalo si el cliente se equivocó)</span></label>\n        <select id="resMetodoAbonoInput">\n          <option value="" ${!r.metodoAbono ? "selected" : ""}>Sin especificar</option>\n          <option value="Yappy" ${r.metodoAbono === "Yappy" ? "selected" : ""}>Yappy</option>\n          <option value="Efectivo" ${r.metodoAbono === "Efectivo" ? "selected" : ""}>Efectivo</option>\n          <option value="Otro" ${r.metodoAbono === "Otro" ? "selected" : ""}>Otro</option>\n        </select>\n      </div>\n      <div class="field">\n        <label>Método de cancelación <span style="color:var(--gray);font-weight:400">(solo control interno)</span></label>\n        <select id="resMetodoCancelacionInput">\n          <option value="" ${!r.metodoCancelacion ? "selected" : ""}>Sin especificar</option>\n          <option value="Yappy" ${r.metodoCancelacion === "Yappy" ? "selected" : ""}>Yappy</option>\n          <option value="Efectivo" ${r.metodoCancelacion === "Efectivo" ? "selected" : ""}>Efectivo</option>\n          <option value="Otro" ${r.metodoCancelacion === "Otro" ? "selected" : ""}>Otro</option>\n        </select>\n      </div>\n    </div>\n    <div id="resPlazos"></div>\n    ${renderBloqueConceptos(r)}\n    <div id="resFinancialSummary" style="background:var(--dark);border-radius:10px;padding:14px 16px;margin-bottom:16px">${renderResFinancialSummary(total, abono, cancelado, pend, prog)}</div>\n\n    <hr class="section-divider" />\n    <span class="section-label-sm">Cambiar Estado</span>\n    <div class="btn-row" style="flex-wrap:wrap;margin-bottom:16px">\n      <button class="btn btn-sm ${r.status === "pending" ? "btn-pink" : "btn-outline"}" data-status="pending"   onclick="changeResStatus('${r.id}','pending'   )">Pendiente</button>\n      <button class="btn btn-sm ${r.status === "confirmed" ? "btn-green" : "btn-outline"}" data-status="confirmed" onclick="changeResStatus('${r.id}','confirmed' )">Confirmada</button>\n      <button class="btn btn-sm ${r.status === "completed" ? "btn-green" : "btn-outline"}" data-status="completed" onclick="changeResStatus('${r.id}','completed' )">Completada</button>\n      <button class="btn btn-sm ${r.status === "postponed" ? "btn-amber" : "btn-outline"}" data-status="postponed" onclick="changeResStatus('${r.id}','postponed' )">Aplazada</button>\n      <button class="btn btn-sm ${r.status === "declined" ? "btn-red" : "btn-outline"}" data-status="declined"  onclick="changeResStatus('${r.id}','declined'  )">Declinada</button>\n      <button class="btn btn-sm ${r.status === "cancelled" ? "btn-red" : "btn-outline"}" data-status="cancelled" onclick="changeResStatus('${r.id}','cancelled' )">Cancelada</button>\n    </div>\n\n    \x3c!-- Rango de horas a bloquear en el calendario de reservas --\x3e\n    <div style="background:var(--dark);border-radius:10px;padding:12px 14px;margin-bottom:16px">\n      <div style="font-size:0.78rem;font-weight:600;color:var(--gray-l);margin-bottom:10px">\n        🔒 Bloqueo alrededor de la sesión (${escapeHtml(r.hora) || "—"})\n      </div>\n      <div class="field" style="margin-bottom:10px">\n        <label>Unidad de bloqueo</label>\n        <select id="resBloqueoUnidad" onchange="toggleResBloqueoUnidad()">\n          <option value="horas"   ${(r.bloqueoUnidad || "horas") === "horas" ? "selected" : ""}>Horas</option>\n          <option value="minutos" ${(r.bloqueoUnidad || "horas") === "minutos" ? "selected" : ""}>Minutos</option>\n          <option value="dia"     ${(r.bloqueoUnidad || "horas") === "dia" ? "selected" : ""}>Día completo</option>\n        </select>\n      </div>\n      <div class="form-row" id="resBloqueoCantidadRow" style="${(r.bloqueoUnidad || "horas") === "dia" ? "display:none" : ""}">\n        <div class="field" style="margin-bottom:0">\n          <label id="resBloqueoAntesLabel">${r.bloqueoUnidad === "minutos" ? "Minutos" : "Horas"} antes</label>\n          <input type="number" id="resBloqueoAntes" min="0" max="1440" step="1" value="${r.bloqueoAntes != null ? r.bloqueoAntes : 2}" />\n        </div>\n        <div class="field" style="margin-bottom:0">\n          <label id="resBloqueoDespuesLabel">${r.bloqueoUnidad === "minutos" ? "Minutos" : "Horas"} después</label>\n          <input type="number" id="resBloqueoDespues" min="0" max="1440" step="1" value="${r.bloqueoDespues != null ? r.bloqueoDespues : 2}" />\n        </div>\n      </div>\n      <div style="font-size:0.72rem;color:var(--gray);margin-top:8px">Solo aplica cuando la reserva está <strong>Confirmada</strong> o <strong>Completada</strong>. "Día completo" bloquea todas las horas disponibles ese día. En "Minutos", como el calendario público solo ofrece franjas de una hora, el sistema redondea hacia arriba a la hora más cercana. Recuerda pulsar <strong style="color:var(--white)">Guardar</strong>.</div>\n    </div>\n\n    \x3c!-- Sección aplazamiento --\x3e\n    <div id="resPostponeBlock" style="display:${r.status === "postponed" ? "" : "none"}">\n      <div style="background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.25);border-radius:10px;padding:14px 16px;margin-bottom:16px">\n        <div style="font-size:0.82rem;font-weight:600;color:#fbbf24;margin-bottom:10px">\n          📅 Sesión aplazada\n          ${r.fechaOriginal ? `<span style="font-size:0.75rem;color:var(--gray-l);font-weight:400;margin-left:8px">Fecha original: ${escapeHtml(r.fechaOriginal)}</span>` : ""}\n        </div>\n        <div class="form-row">\n          <div class="field" style="margin-bottom:0">\n            <label>Nueva fecha</label>\n            <input type="date" id="resNewFecha" value="${escapeHtml(r.fechaNueva || r.fecha || "")}" />\n          </div>\n          <div class="field" style="margin-bottom:0">\n            <label>Nueva hora</label>\n            <input type="time" id="resNewHora" value="${to24h(r.horaNueva || r.hora || "")}" />\n          </div>\n        </div>\n        <div style="font-size:0.75rem;color:var(--gray);margin-top:8px">El estado de la reserva se mantiene como <strong style="color:#fbbf24">Aplazada</strong>. Guarda los cambios para aplicar la nueva fecha.</div>\n        <div style="margin-top:12px">\n          <button class="btn btn-amber btn-sm" onclick="applyPostpone('${r.id}')">\n            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>\n            Guardar nueva fecha\n          </button>\n        </div>\n`;
+  resModalId = r.id;
+  const campo = x => document.getElementById(x).closest(".field");
+  plazosRes = JansPagos.montar(document.getElementById("resPlazos"), {
+    plan: r.planPagos,
+    total: () => resTotal(r),
+    actual: () => ({ abono: valorDe("resAbonoInput"), cancelado: valorDe("resCanceladoInput"), metodoAbono: valorDe("resMetodoAbonoInput"), metodoCancelacion: valorDe("resMetodoCancelacionInput") }),
+    normales: [ campo("resAbonoInput"), campo("resCanceladoInput"), campo("resMetodoAbonoInput").parentElement ],
+    aviso: m => showToast(m, "error"),
+    alCambiar: x => {
+      ponerValor("resAbonoInput", x.abono);
+      ponerValor("resCanceladoInput", x.cancelado);
+      ponerValor("resMetodoAbonoInput", x.metodoAbono);
+      ponerValor("resMetodoCancelacionInput", x.metodoCancelacion);
+      updateResPendienteLive(r.id);
+    }
+  });
+  document.getElementById("reservaModalFooter").innerHTML = `\n    <button class="btn btn-pink" onclick="saveReservaChanges('${r.id}')">\n      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>\n      Guardar\n    </button>\n    <button class="btn btn-outline" onclick="generateConfirmationPDF('${r.id}')">\n      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>\n      PDF\n    </button>\n    <button class="btn btn-outline" onclick="generateInvoicePDF('${r.id}')">\n      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>\n      <span id="resDocTxt">${docReserva(r) || "Recibo"}</span>\n    </button>\n    <button class="btn btn-blue" onclick="openReservaScan('${r.id}')">\n      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="1" y="4" width="4" height="16"/><rect x="7" y="4" width="2" height="16"/><rect x="11" y="4" width="4" height="16"/><rect x="17" y="4" width="2" height="16"/><rect x="21" y="4" width="2" height="16"/></svg>\n      Insumos\n    </button>\n    <button class="btn btn-outline" onclick="openEditReserva('${r.id}');closeModal('reservaModal')">✏ Editar</button>\n    <button class="btn btn-ghost" onclick="closeModal('reservaModal')">Cancelar</button>\n    <button class="btn btn-red" onclick="deleteReserva('${r.id}')">🗑</button>`;
   openModal("reservaModal");
 }
 
@@ -1143,10 +1194,8 @@ function toggleResBloqueoUnidad() {
   }
 }
 
-async function saveReservaChanges(id) {
-  const idx = allReservas.findIndex(x => x.id === id);
-  if (idx < 0) return;
-  const r = allReservas[idx];
+/** Pasa a la reserva lo que está escrito en su ventana. */
+function aplicarCambiosReserva(r) {
   const abonoEl = document.getElementById("resAbonoInput");
   const canceladoEl = document.getElementById("resCanceladoInput");
   const exteriorEl = document.getElementById("resCostoExterior");
@@ -1169,6 +1218,17 @@ async function saveReservaChanges(id) {
   if (tutorEl) r.tutor = tutorEl.value.trim();
   const cedulaEl = document.getElementById("resCedulaInput");
   if (cedulaEl) r.clientId = cedulaEl.value.replace(/[^0-9A-Za-z\- ]/g, "").trim().slice(0, 30);
+  if (plazosRes && resModalId === r.id) {
+    const plan = plazosRes.leer();
+    if (plan || r.planPagos) r.planPagos = plan;
+  }
+}
+
+async function saveReservaChanges(id) {
+  const idx = allReservas.findIndex(x => x.id === id);
+  if (idx < 0) return;
+  const r = allReservas[idx];
+  aplicarCambiosReserva(r);
   if (r.status === "postponed") {
     const nf = document.getElementById("resNewFecha")?.value;
     const nh = document.getElementById("resNewHora")?.value;
@@ -1224,7 +1284,7 @@ function openEditReserva(id) {
   openModal("editReservaModal");
 }
 
-function saveEditReserva() {
+async function saveEditReserva() {
   const idx = allReservas.findIndex(x => x.id === editingResId);
   if (idx < 0) return;
   const horaRaw = document.getElementById("editResHora").value.split("|");
@@ -1243,6 +1303,7 @@ function saveEditReserva() {
     const [cy, cm, cd] = newCreatedAt.split("-");
     createdAtFormatted = parseInt(cd) + "/" + parseInt(cm) + "/" + cy;
   }
+  const planAntes = allReservas[idx].plan || "";
   allReservas[idx] = {
     ...allReservas[idx],
     nombre: document.getElementById("editResNombre").value,
@@ -1261,11 +1322,16 @@ function saveEditReserva() {
     bloqueoDespues: bloqueoDespues
   };
   localStorage.setItem("jans_reservas", JSON.stringify(allReservas));
-  pushReservaToSupabase(allReservas[idx]);
+  const editada = allReservas[idx].id, guardado = pushReservaToSupabase(allReservas[idx]);
   closeModal("editReservaModal");
   renderReservasTable();
   showToast("Reserva actualizada ✓");
-  ajustarInsumos(allReservas[idx]);
+  if (planAntes !== allReservas[idx].plan) {
+    // Cambió de plan: Supabase fija el precio y el contenido del nuevo
+    await guardado;
+    if (await syncReservasFromSupabase()) renderReservasTable();
+  }
+  ajustarInsumos(allReservas.find(x => x.id === editada));
 }
 
 async function deleteReserva(id) {
@@ -1307,6 +1373,7 @@ function sanitizeText(str) {
 async function generateConfirmationPDF(id) {
   const r = allReservas.find(x => x.id === id);
   if (!r) return;
+  await guardarSiAbierta(r);
   const STATUS_PDF = {
     pending: {
       label: "SOLICITUD PENDIENTE DE CONFIRMACIÓN",
@@ -1357,17 +1424,20 @@ async function generateConfirmationPDF(id) {
   if (r.personasAdicionales > 0) rightRows.push([ "Personas extra:", String(r.personasAdicionales) + " persona(s)" ]);
   P.twoCols(leftRows, rightRows, { labelW: 29 });
   const total = resTotal(r), abono = resAbono(r), pend = resPendiente(r);
-  if (total > 0) {
+  if (total > 0 || (r.extras || []).length) {
     const items = [];
     if (r.plan) items.push([ "Plan: " + r.plan, resPlanPrice(r), true ]);
-    (r.extras || []).forEach(e => items.push([ "Adicional: " + e.nombre, parseFloat(e.precio) || 0 ]));
+    const ex = itemsExtrasPDF(r, "Adicional: ");
+    items.push(...ex.servicios);
     if (r.personasAdicionales > 0 && r.costoPersonas > 0) items.push([ `Personas extra: +${r.personasAdicionales} persona(s)`, parseFloat(r.costoPersonas) || 0 ]);
     if (r.exterior && r.costoExterior > 0) items.push([ "Tarifa de exterior" + (r.lugar ? " — " + r.lugar : ""), parseFloat(r.costoExterior) || 0 ]);
     if (r.exterior && r.costoTransporte > 0) items.push([ "Transporte" + (r.lugar ? " — " + r.lugar : ""), parseFloat(r.costoTransporte) || 0 ]);
+    items.push(...ex.cargos);
     P.table({
       title: "RESUMEN DE PAGO", items: items,
-      totals: [ { label: "Total:", value: P.money(total) }, { label: "Abonado:", value: P.money(abono), color: JansPDF.GREEN }, { label: "Saldo pendiente:", value: P.money(pend), big: true } ]
+      totals: [ { label: "Total:", value: P.money(total) }, { label: resCancelado(r) > 0 ? "Pagado:" : "Abonado:", value: P.money(abono + resCancelado(r)), color: JansPDF.GREEN }, { label: "Saldo pendiente:", value: P.money(pend), big: true } ]
     });
+    JansPagos.tablaPDF(P, r.planPagos);
   }
   if (r.exterior && !(r.costoTransporte > 0)) P.paragraph("Sesión en exterior: el costo de transporte se confirmará según la distancia al lugar de la sesión.", { color: [180, 120, 20] });
   P.notes(r.notas);
@@ -1375,9 +1445,22 @@ async function generateConfirmationPDF(id) {
   showToast(`PDF (${resStatusLabel(r.status)}) descargado ✓`);
 }
 
+/** El documento debe coincidir con lo que se ve en pantalla: guarda lo escrito antes de generarlo. */
+async function guardarSiAbierta(r) {
+  if (resModalId !== r.id || !document.getElementById("reservaModal")?.classList.contains("open")) return;
+  aplicarCambiosReserva(r);
+  localStorage.setItem("jans_reservas", JSON.stringify(allReservas));
+  await pushReservaToSupabase(r);
+  renderReservasTable();
+}
+
 async function generateInvoicePDF(id) {
   const r = allReservas.find(x => x.id === id);
   if (!r) return;
+  await guardarSiAbierta(r);
+  const tipo = docReserva(r), pagado = resAbono(r) + resCancelado(r);
+  if (!tipo) return showToast("Registra primero un pago para poder generar el recibo", "error");
+  const esFactura = tipo === "Factura";
   const facturaNum = await getOrAssignFacturaNumero(r);
   renderReservasTable();
   if (document.getElementById("reservaModal")?.classList.contains("open")) viewReserva(id);
@@ -1386,8 +1469,8 @@ async function generateInvoicePDF(id) {
   const now = new Date;
   const fechaHora = now.toLocaleDateString("es-PA") + "  " + now.toLocaleTimeString("es-PA", { hour: "2-digit", minute: "2-digit" });
   const P = JansPDF.create({
-    company: company, logo: logo, kind: "FACTURA", number: "#" + facturaNum, pageFooter: false,
-    meta: [ `Emitida: ${fechaHora}`, company.ruc ? `RUC: ${company.ruc}${company.dv ? "  DV: " + company.dv : ""}` : "" ]
+    company: company, logo: logo, kind: tipo.toUpperCase(), number: "#" + facturaNum, pageFooter: false,
+    meta: [ `Doc. no fiscal  ·  Emitido: ${fechaHora}`, company.ruc ? `RUC: ${company.ruc}${company.dv ? "  DV: " + company.dv : ""}` : "" ]
   });
   P.section("DATOS DEL CLIENTE Y SESIÓN");
   const leftRows = [ [ "Nombre:", r.nombre ], [ "Cédula/RUC:", r.clientId || "—" ], [ "Teléfono:", r.tel || "—" ], [ "Email:", r.email || "—" ] ];
@@ -1402,36 +1485,40 @@ async function generateInvoicePDF(id) {
   const total = resTotal(r), abono = resAbono(r), pend = resPendiente(r);
   const items = [];
   if (r.plan) items.push([ r.plan, resPlanPrice(r), true ]);
-  (r.extras || r.addons || []).forEach(a => items.push([ a.nombre || a.name, parseFloat(a.precio !== undefined ? a.precio : a.price) || 0 ]));
+  const ex = itemsExtrasPDF(r, "");
+  items.push(...ex.servicios);
   if (r.personasAdicionales > 0 && r.costoPersonas > 0) items.push([ `Personas adicionales (+${r.personasAdicionales})`, parseFloat(r.costoPersonas) || 0 ]);
   if (r.exterior && r.costoExterior > 0) items.push([ `Tarifa de exterior${r.lugar ? " — " + r.lugar : ""}`, parseFloat(r.costoExterior) || 0 ]);
   if (r.exterior && r.costoTransporte > 0) items.push([ `Transporte — ${r.lugar || "según distancia"}`, parseFloat(r.costoTransporte) || 0 ]);
+  items.push(...ex.cargos);
   P.table({
     title: "PLANES Y SERVICIOS", items: items,
     totals: [
       { label: "Total de plan(es):", value: P.money(total) },
-      { label: "Abono realizado:", value: P.money(abono), color: JansPDF.GREEN },
+      { label: esFactura ? "Total pagado:" : "Pagado a la fecha:", value: P.money(pagado), color: JansPDF.GREEN },
       { label: "Cancelación completa:", value: pend <= 0 ? "PAGADO EN TOTALIDAD" : `Pendiente: ${P.money(pend)}`, color: pend <= 0 ? JansPDF.GREEN : [220, 38, 38] }
     ],
-    highlight: { label: "TOTAL FACTURADO", value: P.money(total) }
+    highlight: { label: esFactura ? "TOTAL FACTURADO" : "TOTAL DE LA RESERVA", value: P.money(total) }
   });
+  JansPagos.tablaPDF(P, r.planPagos);
   // Todo lo cobrado aparte del plan: servicios, planes añadidos, personas, exterior y transporte
   const adicionales = total - resTotal({ ...r, extras: [], costoPersonas: 0, costoExterior: 0, costoTransporte: 0 });
   const stubRight = [ [ "Cliente:", r.nombre ], [ "Plan:", r.plan || "—" ] ];
   if (adicionales > 0) stubRight.push([ "Adicionales:", "+" + P.money(adicionales) ]);
+  if (!esFactura) stubRight.push([ "Pagado:", P.money(pagado) ], [ "Pendiente:", P.money(pend) ]);
   P.invoiceClose({
-    seal: "Factura que no presente sello es nula",
+    seal: esFactura ? "Factura que no presente sello es nula" : "Recibo que no presente sello es nulo",
     thanksTitle: "Gracias por confiar en nosotros",
     thanksLine: pdfCompanyFooterLine(company),
     stub: {
-      title: "CONSTANCIA DE FACTURACIÓN",
-      left: [ [ "Factura:", "#" + facturaNum ], [ "Origen:", r.numero || "—" ] ],
+      title: esFactura ? "CONSTANCIA DE LA FACTURA" : "CONSTANCIA DEL RECIBO",
+      left: [ [ tipo + ":", "#" + facturaNum ], [ "Origen:", r.numero || "—" ] ],
       right: stubRight,
-      highlight: { label: "TOTAL FACTURADO", value: P.money(total) }
+      highlight: { label: esFactura ? "TOTAL FACTURADO" : "TOTAL DE LA RESERVA", value: P.money(total) }
     }
   });
-  P.save(`Factura_${facturaNum}_${String(r.nombre || "cliente").replace(/\s/g, "_")}.pdf`, "Gracias por confiar en nosotros", pdfCompanyFooterLine(company));
-  showToast("Factura descargada ✓");
+  P.save(`${tipo}_${facturaNum}_${String(r.nombre || "cliente").replace(/\s/g, "_")}.pdf`, "Gracias por confiar en nosotros", pdfCompanyFooterLine(company));
+  showToast(esFactura ? "Factura descargada ✓" : "Recibo descargado ✓");
 }
 
 function handleLogout() {
@@ -1440,19 +1527,26 @@ function handleLogout() {
   window.location.replace("../auth/auth.html");
 }
 
+/** Lo que incluía el plan cuando se hizo; no cambia aunque después se edite en el catálogo. */
+function planIncluidoHTML(d) {
+  const lista = d && Array.isArray(d.incluye) ? d.incluye.filter(Boolean) : [];
+  if (!lista.length) return "";
+  const dia = new Date(d.fijado).toLocaleDateString("es-ES", { timeZone: "America/Panama", day: "2-digit", month: "2-digit", year: "numeric" });
+  return `<details style="margin-top:8px;font-size:.82rem;color:var(--gray-l)"><summary style="cursor:pointer;padding:4px 0">Qué incluye este plan${d.previo ? " (según el catálogo del " + dia + ")" : ""}</summary><ul style="margin:6px 0 0 18px;line-height:1.6">${lista.map(x => "<li>" + escapeHtml(x) + "</li>").join("")}</ul></details>`;
+}
+
+/** Precio del plan al hacer la reserva. Nunca el del catálogo actual si la reserva ya tiene el suyo. */
 function resPlanPrice(r) {
+  if (!r.plan) return 0;
+  if (r.planDatos && r.planDatos.precio != null) return parseFloat(r.planDatos.precio) || 0;
+  const escrito = /\(\$([\d.,]+)\)\s*$/.exec(r.plan);
+  if (escrito) return parseFloat(escrito[1].replace(/,/g, "")) || 0;
   try {
-    const plans = JSON.parse(localStorage.getItem("jans_planes") || "[]");
-    if (!r.plan) return 0;
-    let match = plans.find(p => p.nombre === r.plan);
-    if (match) return parseFloat(match.precio) || 0;
-    const cleanName = r.plan.replace(/\s*\(\$[\d.,]+\)\s*$/, "").trim();
-    match = plans.find(p => p.nombre === cleanName);
-    if (match) return parseFloat(match.precio) || 0;
-    const priceMatch = r.plan.match(/\(\$([\d.,]+)\)/);
-    if (priceMatch) return parseFloat(priceMatch[1].replace(",", "")) || 0;
-  } catch (e) {}
-  return 0;
+    const p = JSON.parse(localStorage.getItem("jans_planes") || "[]").find(x => x.nombre === r.plan.trim());
+    return p ? parseFloat(p.precio) || 0 : 0;
+  } catch (e) {
+    return 0;
+  }
 }
 
 function to24h(horaStr) {
@@ -1531,8 +1625,9 @@ let editingExtraIdx = null;
 
 function renderResExtrasList(r) {
   const extras = r.extras || [];
-  if (!extras.length) return '<div style="font-size:0.78rem;color:var(--gray);padding:6px 0">Sin servicios adicionales</div>';
+  if (!extras.some(e => !e.cargo)) return '<div style="font-size:0.78rem;color:var(--gray);padding:6px 0">Sin servicios adicionales</div>';
   return extras.map((e, i) => {
+    if (e.cargo) return "";   // los conceptos propios van en Control Financiero
     if (editingExtraIdx && editingExtraIdx.resId === r.id && editingExtraIdx.idx === i) {
       return `\n      <div style="display:flex;gap:6px;align-items:center;font-size:0.85rem;padding:5px 0;border-top:1px solid var(--border)">\n        <input type="text" id="resExtraEditNombre" value="${escapeHtml(e.nombre)}" style="flex:2;padding:4px 8px;background:var(--dark);border:1px solid var(--border);border-radius:6px;color:var(--white);font-family:var(--font);font-size:0.8rem" />\n        <input type="number" id="resExtraEditPrecio" value="${e.precio}" step="0.01" style="flex:1;min-width:70px;padding:4px 8px;background:var(--dark);border:1px solid var(--border);border-radius:6px;color:var(--white);font-family:var(--font);font-size:0.8rem" />\n        <button onclick="saveResExtraEdit('${r.id}',${i})" style="background:none;border:none;color:#86efac;cursor:pointer;font-size:1rem;padding:0" title="Guardar">✓</button>\n        <button onclick="cancelResExtraEdit('${r.id}')" style="background:none;border:none;color:var(--gray);cursor:pointer;font-size:0.9rem;padding:0" title="Cancelar">✕</button>\n      </div>`;
     }
@@ -1567,6 +1662,7 @@ async function saveResExtraEdit(id, idx) {
   const rIdx = allReservas.findIndex(x => x.id === id);
   if (rIdx < 0) return;
   allReservas[rIdx].extras[idx] = {
+    ...allReservas[rIdx].extras[idx],
     nombre: nombre,
     precio: precio
   };
@@ -1626,6 +1722,127 @@ function getPlanesCatalog() {
     precio: parseFloat(p.precio) || 0,
     grupo: "Planes · " + nombreCat(slug)
   })));
+}
+
+// ── Otros conceptos: opciones propias del administrador, con precio o gratis ──
+// La lista vive en config_sitio ("reservas_conceptos") y ninguna página pública la lee.
+// En la reserva se guardan dentro de extras con cargo:true, así suman al total en todas partes.
+let CONCEPTOS = [];
+
+async function loadConceptos() {
+  const cfg = await sbGetConfig("reservas_conceptos");
+  if (Array.isArray(cfg)) CONCEPTOS = cfg;
+  const sel = document.getElementById("resConceptoSel");
+  if (sel) sel.innerHTML = opcionesConceptos();
+}
+
+const precioConcepto = p => parseFloat(p) > 0 ? "$" + parseFloat(p).toFixed(2) : "Gratis";
+
+function renderCargos(r) {
+  const filas = (r.extras || []).map((e, i) => !e.cargo ? "" : `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.85rem;padding:7px 0;border-bottom:1px solid var(--border)"><span style="overflow-wrap:anywhere">${escapeHtml(e.nombre)}</span><span style="display:flex;align-items:center;gap:10px;flex-shrink:0"><strong style="color:${parseFloat(e.precio) > 0 ? "var(--white)" : "#86efac"}">${precioConcepto(e.precio)}</strong><button type="button" onclick="quitarConcepto('${escapeJsAttr(r.id)}',${i})" title="Quitar" aria-label="Quitar ${escapeHtml(e.nombre)}" style="background:none;border:0;color:#fca5a5;cursor:pointer;font-size:1rem;padding:6px">✕</button></span></div>`).join("");
+  return filas || '<div style="font-size:.78rem;color:var(--gray-l);padding:2px 0 6px">Ninguno en esta reserva.</div>';
+}
+
+function opcionesConceptos() {
+  return '<option value="">' + (CONCEPTOS.length ? "— Seleccionar —" : "— Crea tu primera opción —") + "</option>" + CONCEPTOS.map((c, i) => `<option value="${i}">${escapeHtml(c.nombre)} — ${precioConcepto(c.precio)}</option>`).join("");
+}
+
+function renderBloqueConceptos(r) {
+  return `<div style="background:var(--dark);border-radius:10px;padding:12px 14px;margin:14px 0 16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+        <span style="font-size:.82rem;font-weight:600;color:var(--gray-l)">Otros conceptos</span>
+        <button type="button" class="btn btn-sm btn-outline" onclick="openConceptosModal()">Crear o editar opciones</button>
+      </div>
+      <div id="resCargosList" style="margin-bottom:10px">${renderCargos(r)}</div>
+      <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <div class="field" style="flex:2;min-width:170px;margin-bottom:0"><label for="resConceptoSel">Añadir una de mis opciones</label><select id="resConceptoSel" onchange="elegirConcepto()">${opcionesConceptos()}</select></div>
+        <div class="field" style="flex:1;min-width:110px;margin-bottom:0"><label for="resConceptoPrecio">Precio ($) <span style="font-weight:400">· 0 = gratis</span></label><input type="number" id="resConceptoPrecio" min="0" step="0.01" /></div>
+        <button type="button" class="btn btn-outline" onclick="addConcepto('${escapeJsAttr(r.id)}')" style="margin-bottom:1px">+ Añadir</button>
+      </div>
+    </div>`;
+}
+
+function elegirConcepto() {
+  const c = CONCEPTOS[document.getElementById("resConceptoSel").value];
+  document.getElementById("resConceptoPrecio").value = c ? parseFloat(c.precio) || 0 : "";
+}
+
+async function addConcepto(id) {
+  const c = CONCEPTOS[document.getElementById("resConceptoSel").value], r = allReservas.find(x => x.id === id);
+  if (!r) return;
+  if (!c) return showToast(CONCEPTOS.length ? "Selecciona una opción primero" : "Crea primero una opción", "error");
+  const precio = Math.round((parseFloat(document.getElementById("resConceptoPrecio").value) || 0) * 100) / 100;
+  if (precio < 0) return showToast("El precio no puede ser negativo", "error");
+  r.extras = [ ...r.extras || [], { nombre: c.nombre, precio: precio, cargo: true } ];
+  await guardarConceptosReserva(r, c.nombre + " añadido ✓");
+  document.getElementById("resConceptoSel").value = "";
+  document.getElementById("resConceptoPrecio").value = "";
+}
+
+async function quitarConcepto(id, i) {
+  const r = allReservas.find(x => x.id === id);
+  if (!r || !r.extras?.[i]?.cargo) return;
+  const nombre = r.extras[i].nombre;
+  r.extras = r.extras.filter((e, n) => n !== i);
+  await guardarConceptosReserva(r, nombre + " quitado");
+}
+
+async function guardarConceptosReserva(r, mensaje) {
+  localStorage.setItem("jans_reservas", JSON.stringify(allReservas));
+  refreshResFinancialBlock(r.id);
+  renderReservasTable();
+  await pushReservaToSupabase(r);
+  showToast(mensaje);
+}
+
+// Lista de opciones
+function filaConcepto(c) {
+  const gratis = c.precio != null && !(parseFloat(c.precio) > 0);
+  const f = document.createElement("div");
+  f.className = "concepto-fila";
+  f.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--border)";
+  const caja = "padding:9px 10px;background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font-family:var(--font);min-width:0";
+  f.innerHTML = `<input type="text" data-n maxlength="80" placeholder="Ej. Edición urgente" aria-label="Nombre" value="${escapeHtml(c.nombre || "")}" style="${caja};flex:1 1 160px" /><input type="number" data-p min="0" step="0.01" placeholder="0.00" aria-label="Precio en dólares" value="${gratis || c.precio == null ? "" : parseFloat(c.precio)}" ${gratis ? "disabled" : ""} style="${caja};width:90px" /><label style="display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--gray-l);cursor:pointer"><input type="checkbox" data-g ${gratis ? "checked" : ""} /> Gratis</label><button type="button" data-x class="btn btn-sm btn-outline" aria-label="Eliminar opción">✕</button>`;
+  f.querySelector("[data-g]").onchange = e => { const p = f.querySelector("[data-p]"); p.disabled = e.target.checked; if (e.target.checked) p.value = ""; else p.focus(); };
+  f.querySelector("[data-x]").onclick = () => f.remove();
+  return f;
+}
+
+function openConceptosModal() {
+  document.getElementById("conceptosLista").replaceChildren(...(CONCEPTOS.length ? CONCEPTOS : [ {} ]).map(filaConcepto));
+  openModal("conceptosModal");
+}
+
+function nuevoConcepto() {
+  const f = filaConcepto({});
+  document.getElementById("conceptosLista").appendChild(f);
+  f.querySelector("[data-n]").focus();
+}
+
+async function saveConceptos() {
+  const lista = [], vistos = new Set();
+  for (const f of document.querySelectorAll("#conceptosLista .concepto-fila")) {
+    const nombre = f.querySelector("[data-n]").value.trim(), gratis = f.querySelector("[data-g]").checked, p = parseFloat(f.querySelector("[data-p]").value);
+    if (!nombre && !gratis && isNaN(p)) continue;   // fila vacía
+    if (!nombre) return showToast("Escribe el nombre de cada opción", "error");
+    if (!gratis && !(p > 0)) return showToast("Pon un precio a «" + nombre + "» o marca Gratis", "error");
+    if (vistos.has(nombre.toLowerCase())) return showToast("«" + nombre + "» está repetida", "error");
+    vistos.add(nombre.toLowerCase());
+    lista.push({ nombre: nombre, precio: gratis ? 0 : Math.round(p * 100) / 100 });
+  }
+  if (!await sbSetConfig("reservas_conceptos", lista)) return showToast("No se pudo guardar en Supabase. Inténtalo de nuevo.", "error");
+  CONCEPTOS = lista;
+  const sel = document.getElementById("resConceptoSel");
+  if (sel) { sel.innerHTML = opcionesConceptos(); elegirConcepto(); }
+  closeModal("conceptosModal");
+  showToast("Opciones guardadas ✓");
+}
+
+/** Extras para los PDF: servicios primero y los conceptos propios en su apartado. */
+function itemsExtrasPDF(r, prefijo) {
+  const todos = r.extras || r.addons || [], precio = e => parseFloat(e.precio !== undefined ? e.precio : e.price) || 0;
+  const cargos = todos.filter(e => e.cargo);
+  return { servicios: todos.filter(e => !e.cargo).map(e => [ prefijo + (e.nombre || e.name), precio(e) ]), cargos: cargos.length ? [ { header: "OTROS CONCEPTOS" }, ...cargos.map(e => [ e.nombre, precio(e) || "Gratis" ]) ] : [] };
 }
 
 function renderExtrasOptions() {
@@ -1722,6 +1939,8 @@ function refreshResFinancialBlock(id) {
   const total = resTotal(r), abono = resAbono(r), cancelado = resCancelado(r), pend = resPendiente(r), prog = resProgress(r);
   const extrasList = document.getElementById("resExtrasList");
   if (extrasList) extrasList.innerHTML = renderResExtrasList(r);
+  const cargos = document.getElementById("resCargosList");
+  if (cargos) cargos.innerHTML = renderCargos(r);
   const totalInput = document.getElementById("resTotalInput");
   if (totalInput) totalInput.value = total.toFixed(2);
   const pendInput = document.getElementById("resPendienteInput");
@@ -1731,6 +1950,9 @@ function refreshResFinancialBlock(id) {
   }
   const summary = document.getElementById("resFinancialSummary");
   if (summary) summary.innerHTML = renderResFinancialSummary(total, abono, cancelado, pend, prog);
+  // Respeta el abono o la cancelación que se esté escribiendo y aún no se guarda
+  if (document.getElementById("resAbonoInput")) updateResPendienteLive(id);
+  if (plazosRes && resModalId === id) plazosRes.refrescar();
 }
 
 function updateResPendienteLive(id) {
@@ -1748,6 +1970,8 @@ function updateResPendienteLive(id) {
   }
   const summary = document.getElementById("resFinancialSummary");
   if (summary) summary.innerHTML = renderResFinancialSummary(total, abono, cancelado, pend, prog);
+  const txt = document.getElementById("resDocTxt");
+  if (txt) txt.textContent = JansPagos.doc(total, abono + cancelado) || "Recibo";
 }
 
 function resExtrasTotal(r) {
@@ -1874,7 +2098,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   await syncReservasFromSupabase();
   loadReservasLocal();
   await backfillReservaNumeros();
-  await loadProcesoOptions();
+  await Promise.all([ loadProcesoOptions(), loadConceptos() ]);
   const highlightId = new URLSearchParams(location.search).get("highlight");
   renderReservasTable(highlightId);
   if (highlightId) viewReserva(highlightId);

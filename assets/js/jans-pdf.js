@@ -1,5 +1,5 @@
 /*
- * jans-pdf.js — Maquetador compacto para los PDF del panel (confirmaciones, cotizaciones y facturas).
+ * jans-pdf.js — Maquetador compacto para los PDF del panel (confirmaciones, cotizaciones, recibos y facturas).
  *
  *  · Tamaño CARTA (8½ × 11 in = 215.9 × 279.4 mm) — antes se generaba en A4 y se cortaba al imprimir.
  *  · Espaciado vertical comprimido (encabezado, filas y cajas más bajos) para que todo quepa en una hoja.
@@ -27,7 +27,7 @@
     var W = doc.internal.pageSize.getWidth();   // 215.9
     var H = doc.internal.pageSize.getHeight();  // 279.4
     var M = 14;                                  // margen lateral
-    var PAGE_FOOTER = o.pageFooter !== false;    // facturas: el "Gracias…" va dentro del cuerpo, no al pie
+    var PAGE_FOOTER = o.pageFooter !== false;    // recibos y facturas: el "Gracias…" va dentro del cuerpo, no al pie
     var FOOT = PAGE_FOOTER ? 11 : 6;             // alto reservado abajo
     var BOTTOM = H - FOOT - 5;                   // último y utilizable
     var company = o.company || {};
@@ -145,7 +145,7 @@
         y += 4.3;
         font(7, "bold", [140, 140, 140]);
         doc.text(t.descHeader || "DESCRIPCIÓN", x0 + 4, y);
-        doc.text("PRECIO", x1 - 4, y, { align: "right" });
+        doc.text(t.priceHeader || "PRECIO", x1 - 4, y, { align: "right" });
         y += 1.6;
         doc.setDrawColor(225, 225, 225); doc.setLineWidth(0.2);
         doc.line(x0 + 4, y, x1 - 4, y);
@@ -260,12 +260,12 @@
       },
 
       /**
-       * Cierre de factura, en este orden y siempre juntos en la misma hoja:
+       * Cierre de recibo o factura, en este orden y siempre juntos en la misma hoja:
        *   sello → cintillo "Gracias…" (parte del cliente) → línea de corte → constancia (parte que se guarda).
        */
       invoiceClose: function (c) {
         ensure(11.5 + 15 + api.stubHeight(c.stub));
-        api.seal(c.seal || "Factura que no presente sello es nula");
+        api.seal(c.seal || "Documento que no presente sello es nulo");
         api.thanksBand(c.thanksTitle, c.thanksLine);
         api.stub(c.stub);
       },

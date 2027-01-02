@@ -19,9 +19,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../../js/admin-guard.js"></script>
 <script src="../../js/jans-cms.js"></script>
-<script src="../../js/jans-pdf.js?v=3"></script>
-<script src="../../js/jans-contabilidad.js?v=2"></script>
-<script src="../../js/jans-cierre.js"></script>
+<script src="../../js/jans-pdf.js?v=5"></script>
+<script src="../../js/jans-contabilidad.js?v=5"></script>
+<script src="../../js/jans-cierre.js?v=3"></script>
 <header class="topbar">
 <div style="display:flex;align-items:center;gap:12px">
 <a href="../master.html" style="display:flex;align-items:center;gap:8px;text-decoration:none">
@@ -106,7 +106,7 @@
   <div class="nav-submenu" id="navSubConfig">
     <a href="master-config.html?section=company" class="nav-submenu-item" data-section="company" onclick="return navSubmenuClick(event,'company')">Empresa</a>
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
-    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Facturas</a>
+    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Recibos y facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
@@ -478,7 +478,7 @@ function dona(nombres) {
   return buildDonutChart(JansCierre.contar(nombres).slice(0, 8).map((d, i) => ({ label: d.nombre, value: d.n, color: CHART_COLORS[i % CHART_COLORS.length] })));
 }
 const planesDe = ventas => ventas.map(v => v.planCorto);
-const extrasDe = ventas => ventas.flatMap(v => v.extras.map(e => e.nombre));
+const extrasDe = ventas => ventas.flatMap(v => v.extras.filter(e => !e.cargo).map(e => e.nombre));
 
 /** Año y mes elegidos arriba. clave = "2026-12", o "2026" si es todo el año. */
 function periodoPanel() {

@@ -44,12 +44,15 @@
     }
   }
 
-  function precioPlan(plan, planes) {
-    var t = String(plan || ""), limpio = t.replace(/\s*\(\$[\d.,]+\)\s*$/, "").trim();
-    var p = planes.find(function (x) { return x.nombre === t; }) || planes.find(function (x) { return x.nombre === limpio; });
-    if (p) return num(p.precio);
-    var m = /\(\$([\d.,]+)\)/.exec(t);
-    return m ? num(m[1].replace(",", "")) : 0;
+  /** Precio del plan al hacer la reserva: el guardado, el escrito en el plan o, si no hay, el del catálogo. */
+  function precioPlan(x, planes) {
+    var t = String(x.plan || "").trim(), d = x.plan_datos;
+    if (!t) return 0;
+    if (d && d.precio != null) return num(d.precio);
+    var m = /\(\$([\d.,]+)\)\s*$/.exec(t);
+    if (m) return num(m[1].replace(/,/g, ""));
+    var p = planes.find(function (y) { return y.nombre === t; });
+    return p ? num(p.precio) : 0;
   }
 
   /** Día en que se creó, AAAA-MM-DD. Acepta ISO, el identificador (r_<ms>) y fechas antiguas tipo 16/7/2026. */
@@ -74,11 +77,11 @@
   function lista(v) { if (typeof v === "string") { try { v = JSON.parse(v); } catch (e) { v = []; } } return Array.isArray(v) ? v : []; }
 
   function venta(x, esRes, planes) {
-    var extras = esRes ? lista(x.extras).map(function (e) { return { nombre: e.nombre, precio: num(e.precio) }; })
+    var extras = esRes ? lista(x.extras).map(function (e) { return { nombre: e.nombre, precio: num(e.precio), cargo: !!e.cargo }; })
       : lista(x.addons).map(function (e) { return { nombre: e.name, precio: num(e.price) }; }).filter(function (e) { return e.precio > 0; });
     var manual = x.totalManual;
     var total = cent(esRes
-      ? (manual != null && manual !== "" ? num(manual) : precioPlan(x.plan, planes)) + extras.reduce(function (s, e) { return s + e.precio; }, 0) + num(x.costo_personas) + num(x.costo_exterior) + num(x.costo_transporte)
+      ? (manual != null && manual !== "" ? num(manual) : precioPlan(x, planes)) + extras.reduce(function (s, e) { return s + e.precio; }, 0) + num(x.costo_personas) + num(x.costo_exterior) + num(x.costo_transporte)
       : num(x.total));
     var pagado = cent(num(x.abono) + num(esRes ? x.cancelado : x.pagado)), st = x.status || "pending", fuera = NO_VENTA.indexOf(st) >= 0;
     var v = {
@@ -86,7 +89,7 @@
       cliente: (esRes ? x.nombre : x.client_name) || "", cedula: (esRes ? x.clientId : x.client_id) || "", tel: (esRes ? x.tel : x.phone) || "",
       plan: x.plan || "", planCorto: String(x.plan || "").replace(/\s*\(\$[\d.,]+\)\s*$/, "").trim(), extras: extras.filter(function (e) { return e.nombre; }),
       sesion: fechaCorta(esRes ? x.fecha : x.session_date), status: st, estado: ESTADOS[st] || st,
-      total: total, pagado: pagado, saldo: cent(Math.max(0, total - pagado)),
+      plazos: lista(x.plan_pagos), total: total, pagado: pagado, saldo: cent(Math.max(0, total - pagado)),
       // Cuenta como venta si no se canceló y está confirmada o ya tiene algún pago
       vendida: !fuera && (st !== "pending" || pagado > 0)
     };
@@ -133,7 +136,7 @@
       ventas: vs, error: error ? motivo(error) : "",
       pagos: r[0].map(function (p) {
         var v = indice[p.origen + p.origen_id];
-        return v && { id: p.id, fecha: String(p.fecha).slice(0, 10), monto: num(p.monto), metodo: p.metodo || "", estimada: !!p.estimada, base: p.concepto, origen: v.origen, venta: v };
+        return v && { id: p.id, fecha: String(p.fecha).slice(0, 10), monto: num(p.monto), metodo: p.metodo || "", estimada: !!p.estimada, base: p.concepto, plazo: p.plazo || 0, origen: v.origen, venta: v };
       }).filter(Boolean)
     };
   }
@@ -210,12 +213,12 @@
       '<div class="cont-tipos" role="group" aria-label="Tipo de pago">' + boton("", "Todos", movs.length) + boton("Abono", "Abonos", ab.length) + boton("Pago total", "Pagos totales", tot.length) + "</div>" +
       (!ver.length ? '<p class="cont-nota">No hay ' + (filtro === "Abono" ? "abonos" : "pagos totales") + " en " + esc(per.titulo) + ".</p>" :
       '<p class="cont-nota" style="margin-bottom:10px">' + porMetodo.map(function (x) { return esc(x.nombre) + ": <strong>" + money(x.total) + "</strong>"; }).join(" · ") + "</p>" +
-      '<div class="table-wrap" style="max-height:480px;overflow:auto"><table><thead><tr><th>Fecha de pago</th><th>Tipo</th><th>Factura</th><th>Cliente y plan</th><th>Sesión</th><th>Estado de la venta</th><th>Método</th><th style="text-align:right">Monto</th></tr></thead><tbody>' +
+      '<div class="table-wrap" style="max-height:480px;overflow:auto"><table><thead><tr><th>Fecha de pago</th><th>Tipo</th><th>Recibo / Factura</th><th>Cliente y plan</th><th>Sesión</th><th>Estado de la venta</th><th>Método</th><th style="text-align:right">Monto</th></tr></thead><tbody>' +
       ver.map(function (m) {
         var v = m.venta, ops = [""].concat(METODOS); if (ops.indexOf(m.metodo) < 0) ops.push(m.metodo);
         return '<tr data-id="' + m.id + '"' + (m.estimada ? ' class="cont-est"' : "") + '><td style="white-space:nowrap"><input type="date" aria-label="Fecha de pago" max="' + hoy() + '" value="' + m.fecha + '" />' + (m.estimada ? ' <button type="button" class="btn btn-sm btn-outline" data-ok title="La fecha es correcta" aria-label="Confirmar fecha">✓</button>' : "") +
-          '</td><td style="white-space:nowrap"><span class="cont-tipo ' + (m.monto < 0 ? "aj" : m.concepto === "Abono" ? "ab" : "to") + '">' + esc(m.concepto) + '</span></td><td style="white-space:nowrap">' + (v.factura ? "#" + esc(v.factura) : "—") + '<div class="cont-sub">' + esc(v.numero) + "</div></td><td><strong>" + esc(v.cliente || "—") + '</strong><div class="cont-sub">' + esc(v.plan) + '</div></td><td style="white-space:nowrap">' + (dma(v.sesion) || "—") +
-          '</td><td style="white-space:nowrap;color:' + (v.completa ? "#86efac" : v.pago === "Venta cancelada" ? "#fca5a5" : "#fcd34d") + '">' + (v.completa ? "✓ " : "") + esc(v.pago) + (v.completa ? '<div class="cont-sub">' + (v.factura ? "Factura #" + esc(v.factura) : "Sin factura") + "</div>" : "") +
+          '</td><td style="white-space:nowrap"><span class="cont-tipo ' + (m.monto < 0 ? "aj" : m.concepto === "Abono" ? "ab" : "to") + '">' + esc(m.concepto) + '</span>' + (m.plazo ? '<div class="cont-sub" style="margin-top:4px">Pago ' + m.plazo + " de " + Math.max(m.plazo, v.plazos.length) + "</div>" : "") + '</td><td style="white-space:nowrap">' + (v.factura ? (v.completa ? "Factura" : "Recibo") + " #" + esc(v.factura) : "—") + '<div class="cont-sub">' + esc(v.numero) + "</div></td><td><strong>" + esc(v.cliente || "—") + '</strong><div class="cont-sub">' + esc(v.plan) + '</div></td><td style="white-space:nowrap">' + (dma(v.sesion) || "—") +
+          '</td><td style="white-space:nowrap;color:' + (v.completa ? "#86efac" : v.pago === "Venta cancelada" ? "#fca5a5" : "#fcd34d") + '">' + (v.completa ? "✓ " : "") + esc(v.pago) + (v.completa ? '<div class="cont-sub">' + (v.factura ? "Factura #" + esc(v.factura) : "Sin factura emitida") + "</div>" : "") +
           '</td><td><select aria-label="Método de pago">' + ops.map(function (o) { return '<option value="' + esc(o) + '"' + (o === m.metodo ? " selected" : "") + ">" + (esc(o) || "Sin especificar") + "</option>"; }).join("") +
           '</select></td><td style="text-align:right;font-weight:700;color:' + (m.monto < 0 ? "#fca5a5" : "#86efac") + '">' + money(m.monto) + "</td></tr>";
       }).join("") + "</tbody></table></div>");
@@ -231,6 +234,11 @@
     }
     var m = pagos.find(function (x) { return x.id === id; });
     Object.assign(m, cambio);
+    if (m.plazo && m.venta.plazos[m.plazo - 1]) {
+      // La reserva o cotización guarda la misma fecha y método: salen en su recibo
+      var p = m.venta.plazos[m.plazo - 1]; p.fecha = m.fecha; p.metodo = m.metodo;
+      try { await sb.from(m.origen === "Reserva" ? "reservas" : "cotizaciones").update({ plan_pagos: m.venta.plazos }).eq("id", m.venta.id); } catch (e) { console.warn("plazos:", e); }
+    }
     var fuera = m.fecha < per.desde || m.fecha > per.hasta;
     clasificar(); delPeriodo(); pintar(); avisarCambio();
     aviso(fuera ? "Pago movido a " + MESES[+m.fecha.slice(5, 7) - 1] + " " + m.fecha.slice(0, 4) + " ✓" : "Pago actualizado ✓", "success");
@@ -274,7 +282,7 @@
 
     // Hoja de detalle
     titulo(ws, "Ingresos — " + per.titulo, "Jans Photograph · un renglón por pago recibido · generado el " + h);
-    var cols = [["Fecha de pago", 13], ["Tipo de pago", 18], ["Origen", 12], ["N.º", 12], ["Factura", 10], ["Cliente", 26], ["Cédula / RUC", 16], ["Plan", 34], ["Método", 15], ["Monto", 13], ["Total de la venta", 14], ["Saldo a la fecha del reporte", 16], ["Estado", 13], ["Fecha por confirmar", 13], ["Fecha de sesión", 13], ["Estado de la venta", 30]];
+    var cols = [["Fecha de pago", 13], ["Tipo de pago", 18], ["Origen", 12], ["N.º", 12], ["Recibo / Factura", 13], ["Cliente", 26], ["Cédula / RUC", 16], ["Plan", 34], ["Método", 15], ["Monto", 13], ["Total de la venta", 14], ["Saldo a la fecha del reporte", 16], ["Estado", 13], ["Fecha por confirmar", 13], ["Fecha de sesión", 13], ["Estado de la venta", 30]];
     cols.forEach(function (c, i) { ws.getColumn(i + 1).width = c[1]; });
     ws.getColumn(13).alignment = { indent: 1 };
     ws.getRow(4).values = cols.map(function (c) { return c[0]; });

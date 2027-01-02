@@ -103,7 +103,7 @@
   <div class="nav-submenu" id="navSubConfig">
     <a href="master-config.html?section=company" class="nav-submenu-item" data-section="company" onclick="return navSubmenuClick(event,'company')">Empresa</a>
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
-    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Facturas</a>
+    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Recibos y facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
@@ -517,6 +517,7 @@ document.addEventListener("DOMContentLoaded", () => {
       <label>Nombre del plan *</label>
       <input type="text" id="ppNombre" placeholder="Ej. Plan Básico" />
     </div>
+    <p id="ppAvisoCambios" style="display:none;font-size:.8rem;color:var(--gray-l);background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.3);border-radius:9px;padding:10px 12px;margin-bottom:14px;line-height:1.5">Los cambios valen para las reservas y cotizaciones que se hagan desde que guardes. Las anteriores conservan su precio y su información.</p>
     <div class="form-row">
       <div class="field">
         <label>Precio (USD) *</label>
@@ -1248,6 +1249,7 @@ function editPubPlan(idx) {
   if (!p) return;
   editingPlanId = p.id;
   document.getElementById("pubPlanModalTitle").textContent = "Editar Plan";
+  document.getElementById("ppAvisoCambios").style.display = "";
   document.getElementById("ppNombre").value = p.nombre || "";
   document.getElementById("ppPrecio").value = p.precio ?? "";
   document.getElementById("ppCategoria").value = p.categoria || "";
@@ -1393,6 +1395,7 @@ function getPlanUbicacion() {
 function openNewPlanModal() {
   editingPlanId = null;
   document.getElementById("pubPlanModalTitle").textContent = "Nuevo Plan";
+  document.getElementById("ppAvisoCambios").style.display = "none";
   document.getElementById("ppNombre").value = "";
   document.getElementById("ppPrecio").value = "";
   const selCat = document.getElementById("ppCategoria");

@@ -103,7 +103,7 @@
   <div class="nav-submenu" id="navSubConfig">
     <a href="master-config.html?section=company" class="nav-submenu-item" data-section="company" onclick="return navSubmenuClick(event,'company')">Empresa</a>
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
-    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Facturas</a>
+    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Recibos y facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
@@ -572,6 +572,7 @@ async function fetchDashboardData() {
             tel: remote.tel || "",
             email: remote.email || "",
             plan: remote.plan || "",
+            planDatos: remote.plan_datos || null,
             fecha: remote.fecha || "",
             fechaLabel: remote.fechaLabel || remote.fecha || "",
             hora: remote.hora || "",
@@ -658,19 +659,18 @@ function handleLogout() {
   window.location.replace("../auth/auth.html");
 }
 
+/** Precio del plan al hacer la reserva. Nunca el del catálogo actual si la reserva ya tiene el suyo. */
 function resPlanPrice(r) {
+  if (!r.plan) return 0;
+  if (r.planDatos && r.planDatos.precio != null) return parseFloat(r.planDatos.precio) || 0;
+  const escrito = /\(\$([\d.,]+)\)\s*$/.exec(r.plan);
+  if (escrito) return parseFloat(escrito[1].replace(/,/g, "")) || 0;
   try {
-    const plans = JSON.parse(localStorage.getItem("jans_planes") || "[]");
-    if (!r.plan) return 0;
-    let match = plans.find(p => p.nombre === r.plan);
-    if (match) return parseFloat(match.precio) || 0;
-    const cleanName = r.plan.replace(/\s*\(\$[\d.,]+\)\s*$/, "").trim();
-    match = plans.find(p => p.nombre === cleanName);
-    if (match) return parseFloat(match.precio) || 0;
-    const priceMatch = r.plan.match(/\(\$([\d.,]+)\)/);
-    if (priceMatch) return parseFloat(priceMatch[1].replace(",", "")) || 0;
-  } catch (e) {}
-  return 0;
+    const p = JSON.parse(localStorage.getItem("jans_planes") || "[]").find(x => x.nombre === r.plan.trim());
+    return p ? parseFloat(p.precio) || 0 : 0;
+  } catch (e) {
+    return 0;
+  }
 }
 
 function resExtrasTotal(r) {

@@ -288,7 +288,7 @@
             </div>
           </fieldset>
 
-          <p class="res-subtitle"><span class="res-subtitle-main" id="personaTitulo">¿Quién recibirá la sesión?</span> <span>Un nombre y un apellido, tal como aparecerán en la factura.</span></p>
+          <p class="res-subtitle"><span class="res-subtitle-main" id="personaTitulo">¿Quién recibirá la sesión?</span> <span>Un nombre y un apellido, tal como aparecerán en tu recibo o factura.</span></p>
           <div class="res-row-2">
             <div class="res-field"><label for="rNombre">Nombre *</label><input type="text" id="rNombre" maxlength="40" autocomplete="given-name" placeholder="Ej: Pedro" /></div>
             <div class="res-field"><label for="rApellido">Apellido *</label><input type="text" id="rApellido" maxlength="40" autocomplete="family-name" placeholder="Ej: González o De León" /></div>
@@ -1070,6 +1070,32 @@ function planActual() {
   return _planes.find(p => p.id === window._planId) || null;
 }
 
+/** Si el plan cambió en el catálogo mientras el cliente llenaba el formulario, lo actualiza y devuelve el aviso. */
+async function planCambiado() {
+  const pl = planActual();
+  if (!pl) return "";
+  try {
+    const hoy = (await JansPub.table("planes_publicos?select=id,nombre,precio,ubicacion,categoria,incluye&id=eq." + encodeURIComponent(pl.id)))[0];
+    const sel = document.getElementById("rPlanSel"), op = [ ...sel.options ].find(o => o.value === pl.id);
+    if (!hoy) {
+      _planes = _planes.filter(p => p !== pl);
+      if (op) op.remove();
+      sel.value = "";
+      onPlanChange();
+      return "El plan «" + pl.nombre + "» ya no está disponible. Elige otro, por favor.";
+    }
+    const igual = hoy.nombre === pl.nombre && parseFloat(hoy.precio) === parseFloat(pl.precio);
+    const antes = pl.nombre + " " + money(pl.precio);
+    Object.assign(pl, hoy);
+    if (igual) return "";
+    if (op) op.textContent = pl.nombre + " — " + money(pl.precio);
+    onPlanChange();
+    return "El plan que elegiste se acaba de actualizar: antes " + antes + ", ahora " + pl.nombre + " " + money(pl.precio) + ". Revísalo y pulsa enviar otra vez si estás de acuerdo.";
+  } catch (e) {
+    return "";   // sin conexión: Supabase fija el precio vigente al guardar
+  }
+}
+
 function onPlanChange(inicial) {
   const pl = _planes.find(p => p.id === document.getElementById("rPlanSel").value) || null;
   const antes = window._planUbicacion;
@@ -1329,6 +1355,12 @@ async function submitReserva() {
   const verificado = await actualizarDisponibilidad();
   if (!selectedHour) {
     alert("Ese horario se acaba de ocupar. Elige otra hora, por favor.");
+    updateSubmitBtn();
+    return;
+  }
+  const avisoPlan = await planCambiado();
+  if (avisoPlan) {
+    alert(avisoPlan);
     updateSubmitBtn();
     return;
   }

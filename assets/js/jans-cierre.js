@@ -124,7 +124,7 @@
     P.paragraph("Las ventas se cuentan en el año en que se hizo la reserva o cotización. El dinero recibido, en el año en que se pagó; puede incluir pagos de ventas de otros años o de ventas canceladas.", { size: 7 });
 
     barras(P, "PLANES MÁS VENDIDOS", contar(vs.map(function (v) { return v.planCorto; })), [199, 30, 95], "planes vendidos");
-    barras(P, "SERVICIOS ADICIONALES MÁS VENDIDOS", contar([].concat.apply([], vs.map(function (v) { return v.extras.map(function (e) { return e.nombre; }); }))), [59, 130, 246], "servicios adicionales");
+    barras(P, "SERVICIOS ADICIONALES MÁS VENDIDOS", contar([].concat.apply([], vs.map(function (v) { return v.extras.filter(function (e) { return !e.cargo; }).map(function (e) { return e.nombre; }); }))), [59, 130, 246], "servicios adicionales");
 
     P.ensure(84);
     P.section("POR MES");
@@ -137,7 +137,7 @@
     P.ensure(24);
     P.section("LISTA DE VENTAS DEL AÑO (" + vs.length + ")");
     if (!vs.length) P.paragraph("No hay ventas registradas en este año.");
-    else tabla(P, [["Fecha", 16.5], ["N.º", 15.5], ["Factura", 13], ["Cliente", 33], ["Plan y adicionales", P.W - P.M * 2 - 146.5], ["Sesión", 16.5], ["Total", 18, "right"], ["Pagado", 18, "right"], ["Saldo", 16, "right"]],
+    else tabla(P, [["Fecha", 16.5], ["N.º", 15.5], ["Doc.", 13], ["Cliente", 33], ["Plan y adicionales", P.W - P.M * 2 - 146.5], ["Sesión", 16.5], ["Total", 18, "right"], ["Pagado", 18, "right"], ["Saldo", 16, "right"]],
       vs.map(function (v) {
         return [C.dma(v.creada), v.numero, v.factura ? "#" + v.factura : "", v.cliente, v.planCorto + (v.extras.length ? " + " + v.extras.map(function (e) { return e.nombre; }).join(", ") : ""), C.dma(v.sesion), $(v.total), $(v.pagado), v.completa ? "Pagado" : $(v.saldo)];
       }), ["Total", "", "", "", "", "", $(sum(vs, "total")), $(sum(vs, "pagado")), $(sum(vs, "saldo"))].map(function (x) { return x || " "; }));

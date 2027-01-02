@@ -17,6 +17,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../../js/admin-guard.js"></script>
 <script src="../../js/jans-cms.js"></script>
+<script src="../../js/jans-pagos.js"></script>
 <script src="../../js/jans-pager.js"></script>
 
 <header class="topbar">
@@ -103,7 +104,7 @@
   <div class="nav-submenu" id="navSubConfig">
     <a href="master-config.html?section=company" class="nav-submenu-item" data-section="company" onclick="return navSubmenuClick(event,'company')">Empresa</a>
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
-    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Facturas</a>
+    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Recibos y facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
@@ -184,7 +185,7 @@ document.addEventListener("DOMContentLoaded", () => {
     </div>
 
     <div class="hist-toolbar">
-      <input type="search" id="histSearch" placeholder="Buscar por nombre, cédula o # de factura…" aria-label="Buscar por nombre, cédula o número de factura" autocomplete="off" />
+      <input type="search" id="histSearch" placeholder="Buscar por nombre, cédula o # de recibo o factura…" aria-label="Buscar por nombre, cédula o número de recibo o factura" autocomplete="off" />
       <select id="histTipo" aria-label="Tipo">
         <option value="">Reservas y cotizaciones</option>
         <option value="reserva">Solo reservas</option>
@@ -210,7 +211,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <thead>
             <tr>
               <th>Tipo</th>
-              <th style="min-width:90px"># / Factura</th>
+              <th style="min-width:90px"># / Recibo o factura</th>
               <th>Cliente</th>
               <th style="min-width:100px">Creada</th>
               <th style="min-width:110px">Fecha de sesión</th>
@@ -308,22 +309,21 @@ function fmtTs(ms) {
 }
 function num(v) { const n = parseFloat(v); return isNaN(n) ? 0 : n; }
 
-// Mismo cálculo que la página de Reservas (resTotal / resPlanPrice)
+// Mismo cálculo que la página de Reservas (resTotal / resPlanPrice): manda el precio guardado en la reserva
 let _planesCache = null;
-function planPrice(plan) {
+function planPrice(r) {
+  const plan = r.plan, datos = r.plan_datos || r.planDatos;
   if (!plan) return 0;
+  if (datos && datos.precio != null) return num(datos.precio);
+  const escrito = /\(\$([\d.,]+)\)\s*$/.exec(plan);
+  if (escrito) return num(escrito[1].replace(/,/g, ""));
   if (!_planesCache) _planesCache = readLocal("jans_planes");
-  let m = _planesCache.find(p => p.nombre === plan);
-  if (m) return num(m.precio);
-  const clean = plan.replace(/\s*\(\$[\d.,]+\)\s*$/, "").trim();
-  m = _planesCache.find(p => p.nombre === clean);
-  if (m) return num(m.precio);
-  const pm = plan.match(/\(\$([\d.,]+)\)/);
-  return pm ? num(pm[1].replace(",", "")) : 0;
+  const p = _planesCache.find(x => x.nombre === plan.trim());
+  return p ? num(p.precio) : 0;
 }
 function reservaTotal(r) {
   const tm = r.totalManual;
-  const base = tm !== undefined && tm !== null && tm !== "" ? num(tm) : planPrice(r.plan);
+  const base = tm !== undefined && tm !== null && tm !== "" ? num(tm) : planPrice(r);
   const extras = (Array.isArray(r.extras) ? r.extras : []).reduce((s, e) => s + num(e && e.precio), 0);
   const pick = (a, b) => num(r[a] != null ? r[a] : r[b]);
   return base + extras + pick("costo_personas", "costoPersonas") + pick("costo_exterior", "costoExterior") + pick("costo_transporte", "costoTransporte");
@@ -337,7 +337,7 @@ function fromReserva(r) {
     nombre: r.nombre || "", tutor: r.tutor || "",
     cedula: r.clientId || r.client_id || "", factura: r.facturaNumero || r.factura_numero || "",
     fecha: sesion || creada, sinSesion: !sesion, hora: r.hora || "",
-    plan: r.plan || "", total: reservaTotal(r), status: r.status || "pending",
+    doc: JansPagos.doc(reservaTotal(r), num(r.abono) + num(r.cancelado)) || "Doc.", plan: r.plan || "", total: reservaTotal(r), status: r.status || "pending",
     reg: JansPager.createdTs(r),
     ses: JansPager.sessionKey(r.fecha, r.horaVal != null && r.horaVal !== "" ? +r.horaVal : r.hora)
   };
@@ -350,7 +350,7 @@ function fromCotizacion(q) {
     nombre: q.client_name || q.clientName || "", tutor: q.razon_social || q.razonSocial || "",
     cedula: q.client_id || q.clientId || "", factura: q.factura_numero || q.facturaNumero || "",
     fecha: sesion || creada, sinSesion: !sesion, hora: q.session_time || q.sessionTime || "",
-    plan: q.plan || "", total: num(q.total), status: q.status || "pending",
+    doc: JansPagos.doc(q.total, num(q.abono) + num(q.pagado)) || "Doc.", plan: q.plan || "", total: num(q.total), status: q.status || "pending",
     reg: JansPager.createdTs(q) || (parseInt(String(q.numero || "").replace(/\D/g, ""), 10) || 0),
     ses: JansPager.sessionKey(q.session_date || q.sessionDate, q.session_time || q.sessionTime)
   };
@@ -427,7 +427,7 @@ function renderHistorial() {
   });
   const body = document.getElementById("histBody");
   if (!list.length) {
-    body.innerHTML = `<tr><td colspan="9" class="hist-empty">${histItems.length ? "Ningún registro coincide con la búsqueda. Prueba con otro nombre, cédula o número de factura." : "Todavía no hay reservas ni cotizaciones."}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="9" class="hist-empty">${histItems.length ? "Ningún registro coincide con la búsqueda. Prueba con otro nombre, cédula o número de recibo o factura." : "Todavía no hay reservas ni cotizaciones."}</td></tr>`;
     return;
   }
   body.innerHTML = pg.items.map(it => {
@@ -437,7 +437,7 @@ function renderHistorial() {
       : "master-cotizaciones.html?section=quotes&highlight=" + encodeURIComponent(it.id);
     return `<tr>
       <td><span class="hist-type hist-type-${it.tipo}">${it.tipo === "reserva" ? "Reserva" : "Cotización"}</span></td>
-      <td><div class="hist-num">${escapeHtml(it.numero) || "—"}</div>${it.factura ? `<div class="hist-fact">Fact. #${highlight(String(it.factura), q)}</div>` : ""}</td>
+      <td><div class="hist-num">${escapeHtml(it.numero) || "—"}</div>${it.factura ? `<div class="hist-fact">${it.doc} #${highlight(String(it.factura), q)}</div>` : ""}</td>
       <td><div style="font-weight:600">${highlight(it.nombre, q) || "—"}</div>${it.tutor ? `<div class="hist-sub">${highlight(it.tutor, q)}</div>` : ""}${it.cedula ? `<div class="hist-sub">Céd. ${highlight(String(it.cedula), q)}</div>` : ""}</td>
       <td style="font-size:.86rem">${it.reg > 1e11 ? escapeHtml(fmtTs(it.reg)) : "—"}</td>
       <td style="font-size:.86rem">${it.sinSesion ? "—" : escapeHtml(fmtDate(it.fecha))}${!it.sinSesion && it.hora ? `<div class="hist-sub">${escapeHtml(it.hora)}</div>` : ""}</td>

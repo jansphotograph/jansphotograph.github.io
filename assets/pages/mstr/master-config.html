@@ -100,7 +100,7 @@
   <div class="nav-submenu" id="navSubConfig">
     <a href="master-config.html?section=company" class="nav-submenu-item" data-section="company" onclick="return navSubmenuClick(event,'company')">Empresa</a>
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
-    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Facturas</a>
+    <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Recibos y facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
@@ -173,7 +173,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <div class="subnav">
   <button class="subnav-btn active" id="btn-company" onclick="showSection('company')">Empresa</button>
   <button class="subnav-btn" id="btn-social" onclick="showSection('social')">Redes Sociales</button>
-  <button class="subnav-btn" id="btn-config" onclick="showSection('config')">Facturas</button>
+  <button class="subnav-btn" id="btn-config" onclick="showSection('config')">Recibos y facturas</button>
   <button class="subnav-btn" id="btn-tarifas" onclick="showSection('tarifas')">Tarifas</button>
 </div>
 <div class="toast" id="toast"><span id="toastMsg"></span></div>
@@ -182,7 +182,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <div id="view-company">
         <div class="page-header">
           <h2>Datos de Empresa</h2>
-          <p>Esta información aparece en tus cotizaciones y facturas en PDF</p>
+          <p>Esta información aparece en tus cotizaciones, recibos y facturas en PDF</p>
         </div>
 
         <div class="card">
@@ -381,8 +381,8 @@ document.addEventListener("DOMContentLoaded", () => {
 <div id="section-config" style="display:none">
 <div id="view-config">
         <div class="page-header">
-          <h2>Facturas y numeración</h2>
-          <p>Controla la numeración de facturas, cotizaciones y reservas web</p>
+          <h2>Recibos, facturas y numeración</h2>
+          <p>Controla la numeración de recibos y facturas, cotizaciones y reservas web</p>
         </div>
 
         
@@ -408,22 +408,22 @@ document.addEventListener("DOMContentLoaded", () => {
         <div class="card">
           <div class="card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-            Control de Numeración de Facturas
+            Control de Numeración de Recibos y Facturas
           </div>
           <p style="font-size:0.85rem;color:var(--gray-l);margin-bottom:20px;line-height:1.65">
-            Ajusta desde qué número continuará la próxima factura que generes. El sistema siempre toma el número siguiente al que establezcas aquí como "último emitido". Útil para continuar una numeración de facturas preexistente.
+            Ajusta desde qué número continuará el próximo recibo o factura que generes. Una reserva conserva su número cuando su recibo pasa a factura. El sistema siempre toma el número siguiente al que establezcas aquí como "último emitido". Útil para continuar una numeración preexistente.
           </p>
           <div style="display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap">
             <div class="field" style="margin-bottom:0">
-              <label>Último número de factura emitido</label>
+              <label>Último número emitido</label>
               <div style="display:flex;align-items:center;gap:10px">
-                <span style="font-family:monospace;font-size:1.2rem;color:var(--pink-l);font-weight:700">Factura #</span>
+                <span style="font-family:monospace;font-size:1.2rem;color:var(--pink-l);font-weight:700">#</span>
                 <input type="number" id="facturaCounterInput" min="0" step="1"
                   style="width:110px;background:var(--dark-mid,#232323);border:1px solid var(--border);border-radius:9px;color:var(--white);font-family:monospace;font-size:1.1rem;font-weight:700;padding:9px 12px;text-align:center;outline:none"
                   placeholder="0" />
               </div>
               <div style="font-size:0.76rem;color:var(--gray);margin-top:6px">
-                La próxima factura será: <span id="facturaNextPreview" style="color:var(--white);font-family:monospace;font-weight:700">Factura #001</span>
+                El próximo número será: <span id="facturaNextPreview" style="color:var(--white);font-family:monospace;font-weight:700">#001</span>
               </div>
             </div>
             <button class="btn btn-pink" onclick="saveFacturaCounter()" style="margin-bottom:22px">
@@ -1156,8 +1156,8 @@ async function saveFacturaCounter() {
   msgEl.style.background = "rgba(34,197,94,0.1)";
   msgEl.style.border = "1px solid rgba(34,197,94,0.3)";
   msgEl.style.color = "#86efac";
-  msgEl.textContent = `✓ Guardado. La próxima factura será #${String(val + 1).padStart(3, "0")}.`;
-  showToast(`Contador actualizado — próxima factura #${String(val + 1).padStart(3, "0")} ✓`);
+  msgEl.textContent = `✓ Guardado. El próximo número será #${String(val + 1).padStart(3, "0")}.`;
+  showToast(`Contador actualizado — próximo número #${String(val + 1).padStart(3, "0")} ✓`);
   setTimeout(() => {
     msgEl.style.display = "none";
   }, 4e3);
@@ -1412,7 +1412,7 @@ function updateFacturaNextPreview() {
   if (!input || !preview) return;
   const current = parseInt(input.value, 10);
   const next = isNaN(current) || current < 0 ? 1 : current + 1;
-  preview.textContent = `Factura #${String(next).padStart(3, "0")}`;
+  preview.textContent = `#${String(next).padStart(3, "0")}`;
 }
 
 

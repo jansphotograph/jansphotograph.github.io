@@ -1,13 +1,14 @@
 /*
  * jans-insumos.js — Descuenta del inventario lo que usa una reserva o cotización al entregarla.
  *
- *  JansInsumos.entregar(sb, { origen, id, detalle, plan, extras, soloSiExiste })
+ *  JansInsumos.entregar(sb, { origen, id, detalle, plan, planInsumos, extras, soloSiExiste })
  *      Calcula los insumos del plan y de los extras, y los descuenta en Supabase.
  *  JansInsumos.devolver(sb, { origen, id, detalle })
  *      Devuelve al inventario lo que descontó esa entrega.
  *
  * Ambas devuelven { ok, texto, aviso }. Repetir la llamada no descuenta dos veces
  * (lo garantiza registrar_consumo, en supabase/9-insumos-automaticos.sql).
+ * Si la reserva guardó los insumos de su plan (planInsumos), se usan esos aunque el plan se haya editado después.
  * Los insumos de cada plan se configuran en Catálogo → Planes Públicos ("plan_insumos").
  */
 (function () {
@@ -48,7 +49,9 @@
     }
 
     var plan = String(op.plan || "").trim();
-    if (plan) {
+    var propios = (op.planInsumos || []).filter(function (x) { return x.insumoId && x.unidades > 0; });
+    if (plan && propios.length) items.push.apply(items, propios);
+    else if (plan) {
       var m = SUFIJO.exec(plan), nombre = plan.replace(SUFIJO, "").trim();
       var precio = m ? parseFloat(m[1].replace(",", "")) : parseFloat(op.planPrecio);
       var cands = planes.filter(function (p) { return p.nombre === nombre; });
