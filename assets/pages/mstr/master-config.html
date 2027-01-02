@@ -16,6 +16,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../../js/admin-guard.js"></script>
 <script src="../../js/jans-cms.js"></script>
+<script src="../../js/jans-bloqueo.js"></script>
 <header class="topbar">
   <div style="display:flex;align-items:center;gap:12px">
     <a href="../master.html" style="display:flex;align-items:center;gap:8px;text-decoration:none">
@@ -102,6 +103,7 @@
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
     <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Recibos y facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
+    <a href="master-config.html?section=bloqueo" class="nav-submenu-item" data-section="bloqueo" onclick="return navSubmenuClick(event,'bloqueo')">Bloqueo de horas</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -175,6 +177,7 @@ document.addEventListener("DOMContentLoaded", () => {
   <button class="subnav-btn" id="btn-social" onclick="showSection('social')">Redes Sociales</button>
   <button class="subnav-btn" id="btn-config" onclick="showSection('config')">Recibos y facturas</button>
   <button class="subnav-btn" id="btn-tarifas" onclick="showSection('tarifas')">Tarifas</button>
+  <button class="subnav-btn" id="btn-bloqueo" onclick="showSection('bloqueo')">Bloqueo de horas</button>
 </div>
 <div class="toast" id="toast"><span id="toastMsg"></span></div>
 <main class="main-content" style="padding-top:156px">
@@ -525,7 +528,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <div class="card-title" style="margin-top:8px;font-size:0.9rem">Costo de transporte</div>
         <p style="font-size:0.82rem;color:var(--gray-l);margin-bottom:12px;line-height:1.6">
           El transporte depende de la distancia, así que no se calcula aquí: lo asignas en cada reserva desde
-          <strong style="color:var(--white)">Reservas → Editar → Costo de transporte</strong>. Al cliente solo se le informa que se sumará.
+          <strong style="color:var(--white)">Reservas → Abrir → Costo de transporte</strong>. Al cliente solo se le informa que se sumará.
         </p>
         <div class="btn-row">
           <button class="btn btn-pink" id="btnSaveTarifas" onclick="saveTarifas()">Guardar tarifas</button>
@@ -533,6 +536,24 @@ document.addEventListener("DOMContentLoaded", () => {
         <div id="tarifasMsg" style="display:none;margin-top:12px;padding:8px 14px;border-radius:8px;font-size:0.82rem"></div>
         <div id="tarifasMeta" style="font-size:0.76rem;color:var(--gray);margin-top:10px"></div>
       </div>
+</div>
+<div id="section-bloqueo" style="display:none">
+      <div class="page-header">
+        <h2>Bloqueo de horas</h2>
+        <p>Cuánto tiempo se cierra antes y después de cada sesión para que nadie más reserve</p>
+      </div>
+      <div class="card">
+        <div class="card-title">Reservas</div>
+        <p style="font-size:0.85rem;color:var(--gray-l);margin-bottom:16px;line-height:1.65">Se aplica a cada reserva nueva que entre por la página. El bloqueo empieza cuando la confirmas.</p>
+        <div id="bloqueo_reservas"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Cotizaciones</div>
+        <p style="font-size:0.85rem;color:var(--gray-l);margin-bottom:16px;line-height:1.65">Se aplica al confirmar una cotización. Si es una cobertura de evento, el tiempo de después cuenta desde que termina el evento.</p>
+        <div id="bloqueo_cotizaciones"></div>
+      </div>
+      <p style="font-size:0.82rem;color:var(--gray-l);line-height:1.6;margin-bottom:14px">Cambiar esto no mueve las que ya tienes. Para una en particular, ábrela y usa <strong style="color:var(--white)">Cambiar bloqueo</strong>.</p>
+      <button class="btn btn-pink" id="btnSaveBloqueo" onclick="saveBloqueo()">Guardar bloqueo</button>
 </div>
 </main>
 <script>let toastTimer;
@@ -1328,8 +1349,34 @@ async function saveTarifas() {
   }
 }
 
+// ── Bloqueo de horas predeterminado (privado: config_sitio "bloqueo_horario") ──
+const bloqueoUI = {};
+async function loadBloqueoUI() {
+  const btn = document.getElementById("btnSaveBloqueo");
+  const pintar = () => {
+    bloqueoUI.reservas = JansBloqueo.montar(document.getElementById("bloqueo_reservas"), { valor: JansBloqueo.predeterminado("reservas"), sesion: () => ({ hora: "14:00", prefijo: "Ejemplo, sesión a las 2:00 PM: " }) });
+    bloqueoUI.cotizaciones = JansBloqueo.montar(document.getElementById("bloqueo_cotizaciones"), { valor: JansBloqueo.predeterminado("cotizaciones"), sesion: () => ({ hora: "14:00", duracion: 3, prefijo: "Ejemplo, evento de 2:00 PM a 5:00 PM: " }) });
+  };
+  btn.disabled = true;
+  pintar();
+  const ok = await JansBloqueo.cargar(sbClient);
+  pintar();
+  btn.disabled = !ok;
+  if (!ok) showToast("No se pudo leer el bloqueo guardado. Recarga la página.", "error");
+}
+async function saveBloqueo() {
+  const btn = document.getElementById("btnSaveBloqueo");
+  const v = { reservas: bloqueoUI.reservas.leer(), cotizaciones: bloqueoUI.cotizaciones.leer() };
+  btn.disabled = true;
+  const ok = await sbSetConfig(JansBloqueo.CLAVE, v);
+  btn.disabled = false;
+  if (!ok) return showToast("No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.", "error");
+  JansBloqueo.guardarLocal(v);
+  showToast("Bloqueo predeterminado guardado ✓");
+}
+
 function showSection(name) {
-  [ "company", "social", "config", "tarifas" ].forEach(s => {
+  [ "company", "social", "config", "tarifas", "bloqueo" ].forEach(s => {
     const sec = document.getElementById("section-" + s);
     const btn = document.getElementById("btn-" + s);
     if (sec) sec.style.display = s === name ? "block" : "none";
@@ -1338,6 +1385,7 @@ function showSection(name) {
   if (name === "company") loadCompanyUI();
   if (name === "social") loadSocialLinksUI();
   if (name === "tarifas") loadTarifasUI();
+  if (name === "bloqueo") loadBloqueoUI();
   if (name === "config") {
     loadFacturaCounterUI();
     loadCotCounterUI();

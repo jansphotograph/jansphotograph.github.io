@@ -139,7 +139,7 @@
     if (!vs.length) P.paragraph("No hay ventas registradas en este año.");
     else tabla(P, [["Fecha", 16.5], ["N.º", 15.5], ["Doc.", 13], ["Cliente", 33], ["Plan y adicionales", P.W - P.M * 2 - 146.5], ["Sesión", 16.5], ["Total", 18, "right"], ["Pagado", 18, "right"], ["Saldo", 16, "right"]],
       vs.map(function (v) {
-        return [C.dma(v.creada), v.numero, v.factura ? "#" + v.factura : "", v.cliente, v.planCorto + (v.extras.length ? " + " + v.extras.map(function (e) { return e.nombre; }).join(", ") : ""), C.dma(v.sesion), $(v.total), $(v.pagado), v.completa ? "Pagado" : $(v.saldo)];
+        return [C.dma(v.creada), v.numero, v.factura ? "#" + v.factura : "", v.cliente, v.planCorto + (v.extras.length ? " + " + v.extras.map(function (e) { return e.nombre; }).join(", ") : ""), C.dma(v.sesion), $(v.total), $(v.pagado), v.completa ? "Pagado" : v.gratis ? "Gratis" : $(v.saldo)];
       }), ["Total", "", "", "", "", "", $(sum(vs, "total")), $(sum(vs, "pagado")), $(sum(vs, "saldo"))].map(function (x) { return x || " "; }));
     return P.save("Resumen anual " + a + (enCurso ? " (parcial)" : "") + ".pdf", "Jans Photograph", "Resumen anual " + a + " · documento de control interno");
   }

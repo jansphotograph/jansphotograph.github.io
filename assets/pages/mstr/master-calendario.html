@@ -627,6 +627,7 @@ tbody tr:hover td { background: rgba(255,255,255,0.02); }
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../../js/admin-guard.js"></script>
 <script src="../../js/jans-cms.js"></script>
+<script src="../../js/jans-bloqueo.js"></script>
 <header class="topbar">
   <div style="display:flex;align-items:center;gap:12px">
     <a href="../master.html" style="display:flex;align-items:center;gap:8px;text-decoration:none">
@@ -696,6 +697,7 @@ tbody tr:hover td { background: rgba(255,255,255,0.02); }
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
     <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Recibos y facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
+    <a href="master-config.html?section=bloqueo" class="nav-submenu-item" data-section="bloqueo" onclick="return navSubmenuClick(event,'bloqueo')">Bloqueo de horas</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -1239,7 +1241,8 @@ function confirmadasSinBloqueo() {
     if (isNaN(hh)) return { ds: q.sessionDate, sinHora: true, ev: { titulo: titulo + " (sin hora)" } };
     // Mismo margen que usa la página de Cotizaciones al confirmar
     const dur = parseFloat((/^Cobertura de Evento.*\((\d+(?:\.\d+)?) h/.exec(q.plan || "") || [])[1]) || 1;
-    return { ds: q.sessionDate, ev: { id: "q_" + q.id, titulo: titulo, color: "pink", blockType: "hours", horaInicio: Math.max(0, hh - 2), horaFin: Math.min(23, hh + Math.ceil(dur) + 1) } };
+    const h = JansBloqueo.horario(q.sessionTime, dur, q.bloqueo || JansBloqueo.FABRICA);
+    return { ds: q.sessionDate, ev: { id: "q_" + q.id, titulo: titulo, color: "pink", ...(h.dia ? { blockType: "day" } : { blockType: "hours", horaInicio: h.ini, horaFin: h.fin }) } };
   });
 }
 
@@ -1364,6 +1367,7 @@ async function fetchQuotesCal() {
       email: r.email,
       sessionDate: r.session_date || "",
       sessionTime: r.session_time || "",
+      bloqueo: r.bloqueo_unidad ? { antes: r.bloqueo_antes, despues: r.bloqueo_despues, unidad: r.bloqueo_unidad } : null,
       plan: r.plan,
       total: r.total,
       status: r.status,

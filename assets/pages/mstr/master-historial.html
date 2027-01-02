@@ -106,6 +106,7 @@
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
     <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Recibos y facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
+    <a href="master-config.html?section=bloqueo" class="nav-submenu-item" data-section="bloqueo" onclick="return navSubmenuClick(event,'bloqueo')">Bloqueo de horas</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -322,6 +323,7 @@ function planPrice(r) {
   return p ? num(p.precio) : 0;
 }
 function reservaTotal(r) {
+  if (r.gratis) return 0;
   const tm = r.totalManual;
   const base = tm !== undefined && tm !== null && tm !== "" ? num(tm) : planPrice(r);
   const extras = (Array.isArray(r.extras) ? r.extras : []).reduce((s, e) => s + num(e && e.precio), 0);
@@ -337,7 +339,7 @@ function fromReserva(r) {
     nombre: r.nombre || "", tutor: r.tutor || "",
     cedula: r.clientId || r.client_id || "", factura: r.facturaNumero || r.factura_numero || "",
     fecha: sesion || creada, sinSesion: !sesion, hora: r.hora || "",
-    doc: JansPagos.doc(reservaTotal(r), num(r.abono) + num(r.cancelado)) || "Doc.", plan: r.plan || "", total: reservaTotal(r), status: r.status || "pending",
+    doc: JansPagos.doc(reservaTotal(r), num(r.abono) + num(r.cancelado)) || "Doc.", plan: r.plan || "", total: reservaTotal(r), gratis: !!r.gratis, status: r.status || "pending",
     reg: JansPager.createdTs(r),
     ses: JansPager.sessionKey(r.fecha, r.horaVal != null && r.horaVal !== "" ? +r.horaVal : r.hora)
   };
@@ -350,7 +352,7 @@ function fromCotizacion(q) {
     nombre: q.client_name || q.clientName || "", tutor: q.razon_social || q.razonSocial || "",
     cedula: q.client_id || q.clientId || "", factura: q.factura_numero || q.facturaNumero || "",
     fecha: sesion || creada, sinSesion: !sesion, hora: q.session_time || q.sessionTime || "",
-    doc: JansPagos.doc(q.total, num(q.abono) + num(q.pagado)) || "Doc.", plan: q.plan || "", total: num(q.total), status: q.status || "pending",
+    doc: JansPagos.doc(q.total, num(q.abono) + num(q.pagado)) || "Doc.", plan: q.plan || "", total: num(q.total), gratis: !!q.gratis, status: q.status || "pending",
     reg: JansPager.createdTs(q) || (parseInt(String(q.numero || "").replace(/\D/g, ""), 10) || 0),
     ses: JansPager.sessionKey(q.session_date || q.sessionDate, q.session_time || q.sessionTime)
   };
@@ -442,7 +444,7 @@ function renderHistorial() {
       <td style="font-size:.86rem">${it.reg > 1e11 ? escapeHtml(fmtTs(it.reg)) : "—"}</td>
       <td style="font-size:.86rem">${it.sinSesion ? "—" : escapeHtml(fmtDate(it.fecha))}${!it.sinSesion && it.hora ? `<div class="hist-sub">${escapeHtml(it.hora)}</div>` : ""}</td>
       <td style="font-size:.82rem;color:var(--gray-l)">${escapeHtml(it.plan) || "—"}</td>
-      <td style="font-weight:700;font-size:.86rem">${it.total > 0 ? "$" + it.total.toFixed(2) : '<span style="color:var(--gray);font-weight:400">—</span>'}</td>
+      <td style="font-weight:700;font-size:.86rem">${it.gratis ? '<span style="color:#86efac">Gratis</span>' : it.total > 0 ? "$" + it.total.toFixed(2) : '<span style="color:var(--gray);font-weight:400">—</span>'}</td>
       <td><span class="badge-status ${st[1]}">${escapeHtml(st[0])}</span></td>
       <td><a class="btn btn-sm btn-outline" href="${href}">Ver</a></td>
     </tr>`;

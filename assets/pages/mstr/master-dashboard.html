@@ -105,6 +105,7 @@
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
     <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Recibos y facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
+    <a href="master-config.html?section=bloqueo" class="nav-submenu-item" data-section="bloqueo" onclick="return navSubmenuClick(event,'bloqueo')">Bloqueo de horas</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -408,7 +409,9 @@ function loadReservasLocal() {
   if (changed) localStorage.setItem("jans_reservas", JSON.stringify(allReservas));
 }
 
+const montoTxt = (x, n) => x.gratis ? "Gratis" : "$" + n.toFixed(2);
 function resTotal(r) {
+  if (r.gratis) return 0;
   const base = r.totalManual !== undefined && r.totalManual !== null && r.totalManual !== "" ? parseFloat(r.totalManual) || 0 : resPlanPrice(r);
   const extras = resExtrasTotal(r);
   const personasExtra = parseFloat(r.costoPersonas) || 0;
@@ -523,6 +526,7 @@ function updateDashboard() {
     fecha: r.fechaLabel || r.fecha || "—",
     hora: r.hora || "—",
     total: resTotal(r),
+    gratis: r.gratis,
     creada: creadoTexto(r),
     orden: creadoTs(r),
     ver: botonVer("res", r.id)
@@ -534,6 +538,7 @@ function updateDashboard() {
     fecha: q.sessionDate || "—",
     hora: q.sessionTime || "—",
     total: parseFloat(q.total) || 0,
+    gratis: q.gratis,
     creada: creadoTexto(q),
     orden: creadoTs(q),
     ver: botonVer("quote", q.id)
@@ -541,14 +546,14 @@ function updateDashboard() {
   const pendingCard = el("dashPendingCard"), pendingTable = el("dashPendingTable");
   if (allPending.length > 0) {
     if (pendingCard) pendingCard.style.display = "";
-    if (pendingTable) pendingTable.innerHTML = allPending.map(item => `<tr>\n      <td><span style="font-family:monospace;font-size:0.78rem;color:var(--pink-l);font-weight:700">${escapeHtml(item.numero)}</span></td>\n      <td style="font-weight:600">${escapeHtml(item.cliente)}</td>\n      <td><span class="badge-status status-pending" style="font-size:0.72rem">${escapeHtml(item.tipo)}</span></td>\n      <td>${escapeHtml(item.plan)}</td><td>${escapeHtml(item.fecha)}</td><td>${escapeHtml(item.hora)}</td>\n      <td style="font-weight:700">$${item.total.toFixed(2)}</td>\n      <td>${escapeHtml(item.creada)}</td>\n      <td>${item.ver}</td>\n    </tr>`).join("");
+    if (pendingTable) pendingTable.innerHTML = allPending.map(item => `<tr>\n      <td><span style="font-family:monospace;font-size:0.78rem;color:var(--pink-l);font-weight:700">${escapeHtml(item.numero)}</span></td>\n      <td style="font-weight:600">${escapeHtml(item.cliente)}</td>\n      <td><span class="badge-status status-pending" style="font-size:0.72rem">${escapeHtml(item.tipo)}</span></td>\n      <td>${escapeHtml(item.plan)}</td><td>${escapeHtml(item.fecha)}</td><td>${escapeHtml(item.hora)}</td>\n      <td style="font-weight:700">${montoTxt(item, item.total)}</td>\n      <td>${escapeHtml(item.creada)}</td>\n      <td>${item.ver}</td>\n    </tr>`).join("");
   } else {
     if (pendingCard) pendingCard.style.display = "none";
   }
   const dashRecent = el("dashRecentTable");
-  if (dashRecent) dashRecent.innerHTML = activeRes.length ? recientesPrimero(activeRes).slice(0, 6).map(r => `<tr><td>${escapeHtml(r.nombre)}</td><td>${escapeHtml(r.plan || "—")}</td><td>$${resTotal(r).toFixed(2)}</td><td><span class="badge-status ${resStatusClass(r.status)}">${resStatusLabel(r.status)}</span></td><td>${escapeHtml(r.fechaLabel || r.fecha || "—")}</td><td>${escapeHtml(creadoTexto(r))}</td><td>${botonVer("res", r.id)}</td></tr>`).join("") : '<tr><td colspan="7" style="color:var(--gray);text-align:center;padding:24px">Sin reservas aún</td></tr>';
+  if (dashRecent) dashRecent.innerHTML = activeRes.length ? recientesPrimero(activeRes).slice(0, 6).map(r => `<tr><td>${escapeHtml(r.nombre)}</td><td>${escapeHtml(r.plan || "—")}</td><td>${montoTxt(r, resTotal(r))}</td><td><span class="badge-status ${resStatusClass(r.status)}">${resStatusLabel(r.status)}</span></td><td>${escapeHtml(r.fechaLabel || r.fecha || "—")}</td><td>${escapeHtml(creadoTexto(r))}</td><td>${botonVer("res", r.id)}</td></tr>`).join("") : '<tr><td colspan="7" style="color:var(--gray);text-align:center;padding:24px">Sin reservas aún</td></tr>';
   const dashQ = el("dashRecentQuotes");
-  if (dashQ) dashQ.innerHTML = activeQ.length ? recientesPrimero(activeQ).slice(0, 6).map(q => `<tr><td style="font-weight:600">${escapeHtml(q.clientName)}</td><td>${tipoCotizacion(q)}</td><td style="font-weight:700">$${(parseFloat(q.total) || 0).toFixed(2)}</td><td><span class="badge-status ${statusClassQ(q.status)}">${statusLabel(q.status)}</span></td><td>${escapeHtml(q.sessionDate || "—")}</td><td>${escapeHtml(creadoTexto(q))}</td><td>${botonVer("quote", q.id)}</td></tr>`).join("") : '<tr><td colspan="7" style="color:var(--gray);text-align:center;padding:24px">Sin cotizaciones aún</td></tr>';
+  if (dashQ) dashQ.innerHTML = activeQ.length ? recientesPrimero(activeQ).slice(0, 6).map(q => `<tr><td style="font-weight:600">${escapeHtml(q.clientName)}</td><td>${tipoCotizacion(q)}</td><td style="font-weight:700">${montoTxt(q, parseFloat(q.total) || 0)}</td><td><span class="badge-status ${statusClassQ(q.status)}">${statusLabel(q.status)}</span></td><td>${escapeHtml(q.sessionDate || "—")}</td><td>${escapeHtml(creadoTexto(q))}</td><td>${botonVer("quote", q.id)}</td></tr>`).join("") : '<tr><td colspan="7" style="color:var(--gray);text-align:center;padding:24px">Sin cotizaciones aún</td></tr>';
 }
 
 async function fetchDashboardData() {
@@ -579,6 +584,7 @@ async function fetchDashboardData() {
             status: remote.status || "pending",
             abono: parseFloat(remote.abono) || 0,
             cancelado: parseFloat(remote.cancelado) || 0,
+            gratis: "gratis" in remote ? !!remote.gratis : loc.gratis,
             totalManual: remote.totalManual != null ? remote.totalManual : loc.totalManual,
             extras: remote.extras || loc.extras || [],
             costoExterior: parseFloat(remote.costo_exterior || remote.costoExterior) || 0,
@@ -623,6 +629,7 @@ async function fetchDashboardData() {
           planPrice: r.plan_price,
           addons: typeof r.addons === "string" ? JSON.parse(r.addons || "[]") : r.addons || [],
           total: r.total,
+          gratis: !!r.gratis,
           abono: parseFloat(r.abono) || 0,
           pagado: parseFloat(r.pagado) || 0,
           notes: r.notes || "",

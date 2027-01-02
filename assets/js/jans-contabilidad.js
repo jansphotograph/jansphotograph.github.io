@@ -80,7 +80,7 @@
     var extras = esRes ? lista(x.extras).map(function (e) { return { nombre: e.nombre, precio: num(e.precio), cargo: !!e.cargo }; })
       : lista(x.addons).map(function (e) { return { nombre: e.name, precio: num(e.price) }; }).filter(function (e) { return e.precio > 0; });
     var manual = x.totalManual;
-    var total = cent(esRes
+    var total = x.gratis ? 0 : cent(esRes
       ? (manual != null && manual !== "" ? num(manual) : precioPlan(x, planes)) + extras.reduce(function (s, e) { return s + e.precio; }, 0) + num(x.costo_personas) + num(x.costo_exterior) + num(x.costo_transporte)
       : num(x.total));
     var pagado = cent(num(x.abono) + num(esRes ? x.cancelado : x.pagado)), st = x.status || "pending", fuera = NO_VENTA.indexOf(st) >= 0;
@@ -95,7 +95,8 @@
     };
     v.creada = creada(x) || v.sesion;
     v.completa = !fuera && total > 0 && v.saldo === 0;
-    v.pago = fuera ? "Venta cancelada" : v.completa ? "Completado" : total > 0 ? "Falta " + money(v.saldo) : "Sin total registrado";
+    v.gratis = !!x.gratis;
+    v.pago = fuera ? "Venta cancelada" : v.gratis ? "Gratis" : v.completa ? "Completado" : total > 0 ? "Falta " + money(v.saldo) : "Sin total registrado";
     return v;
   }
 

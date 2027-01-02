@@ -23,6 +23,7 @@
 <script src="../../js/jans-pager.js"></script>
 <script src="../../js/jans-pdf.js?v=5"></script>
 <script src="../../js/jans-pagos.js"></script>
+<script src="../../js/jans-bloqueo.js"></script>
 <script src="../../js/jans-insumos.js?v=3"></script>
 <header class="topbar">
 <div style="display:flex;align-items:center;gap:12px">
@@ -110,6 +111,7 @@
     <a href="master-config.html?section=social" class="nav-submenu-item" data-section="social" onclick="return navSubmenuClick(event,'social')">Redes Sociales</a>
     <a href="master-config.html?section=config" class="nav-submenu-item" data-section="config" onclick="return navSubmenuClick(event,'config')">Recibos y facturas</a>
     <a href="master-config.html?section=tarifas" class="nav-submenu-item" data-section="tarifas" onclick="return navSubmenuClick(event,'tarifas')">Tarifas</a>
+    <a href="master-config.html?section=bloqueo" class="nav-submenu-item" data-section="bloqueo" onclick="return navSubmenuClick(event,'bloqueo')">Bloqueo de horas</a>
   </div>
   <button class="nav-logout" onclick="handleLogout()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -184,6 +186,20 @@ document.addEventListener("DOMContentLoaded", () => {
 <button class="subnav-btn" id="btn-eventoForm" onclick="showSection('eventoForm')">Formulario Evento</button>
 </div>
 <div class="toast" id="toast"><span id="toastMsg"></span></div>
+<style>
+.acciones{flex-shrink:0;padding:16px 32px 22px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.acciones .sep{flex:1}
+.acciones .pago{white-space:nowrap;font-size:.68rem;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(251,191,36,.15);color:#fbbf24}
+.acciones .pago[data-doc=Recibo]{background:rgba(96,165,250,.18);color:#93c5fd}
+.acciones .pago[data-doc=Factura]{background:rgba(34,197,94,.16);color:#86efac}
+.acciones .borrar{color:#fca5a5}
+.caja-bloqueo{background:var(--dark);border-radius:10px;margin-bottom:16px}
+.caja-bloqueo summary{cursor:pointer;padding:12px 14px;font-size:.82rem;line-height:1.5;color:var(--gray-l)}
+.caja-bloqueo summary strong{color:var(--white)}
+.caja-bloqueo>div{padding:2px 14px 14px}
+.campo-copia{display:flex;justify-content:space-between;align-items:center}
+@media (max-width:560px){.acciones{padding:12px 16px 16px}.acciones .btn{flex:1 1 40%;justify-content:center}.acciones .sep{display:none}}
+</style>
 <div class="modal-overlay" id="quoteModal">
   <div class="modal modal-flex" style="max-width:580px">
     <div class="modal-header" style="padding:24px 32px 20px;flex-shrink:0">
@@ -191,7 +207,7 @@ document.addEventListener("DOMContentLoaded", () => {
       <button class="modal-close" onclick="closeModal('quoteModal')">x</button>
     </div>
     <div id="quoteModalBody" style="flex:1;overflow-y:auto;padding:0 32px 8px"></div>
-    <div id="quoteModalFooter" style="flex-shrink:0;padding:16px 32px 24px;border-top:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap"></div>
+    <div id="quoteModalFooter" class="acciones"></div>
   </div>
 </div>
 <main class="main-content">
@@ -683,6 +699,8 @@ async function fetchQuotes() {
           plan: r.plan,
           planPrice: r.plan_price,
           planDatos: r.plan_datos || null,
+          bloqueo: r.bloqueo_unidad ? JansBloqueo.normal({ antes: r.bloqueo_antes, despues: r.bloqueo_despues, unidad: r.bloqueo_unidad }) : "bloqueo_unidad" in r ? null : undefined,
+          gratis: "gratis" in r ? !!r.gratis : undefined,
           planPagos: r.plan_pagos,   // undefined si falta ejecutar 13-pago-a-plazos.sql
           addons: typeof r.addons === "string" ? JSON.parse(r.addons || "[]") : r.addons || [],
           total: r.total,
@@ -709,6 +727,8 @@ async function fetchQuotes() {
         // Sin valor en Supabase (o sin la columna todavía): se conserva lo elegido en este navegador
         mapped.forEach(q => {
           const l = localById.get(q.id);
+          if (q.gratis === undefined) q.gratis = l?.gratis;
+          if (q.bloqueo === undefined) q.bloqueo = l?.bloqueo || null;
           q.metodoAbono = q.metodoAbono ?? l?.metodoAbono ?? "";
           q.metodoCancelacion = q.metodoCancelacion ?? l?.metodoCancelacion ?? "";
         });
@@ -880,7 +900,7 @@ function renderQuotesTable() {
     tbody.innerHTML = '<tr><td colspan="9" style="color:var(--gray);text-align:center;padding:24px">' + (search || filter ? "Ninguna cotización coincide con la búsqueda o el filtro." : "Sin cotizaciones") + "</td></tr>";
     return;
   }
-  tbody.innerHTML = pg.items.map(q => `\n    <tr style="${estiloFila(q.status)}">\n      <td style="color:var(--gray-l);font-size:0.78rem">${escapeHtml(quoteNumLabel(q))}${q.facturaNumero ? `<div style="font-size:0.68rem;color:#86efac;margin-top:2px">${docCotizacion(q) || "Doc."} #${escapeHtml(q.facturaNumero)}</div>` : ""}</td>\n      <td><div style="font-weight:600">${escapeHtml(q.clientName)}</div><div style="font-size:0.75rem;color:var(--gray-l)">${escapeHtml(q.email) || ""}</div>${q.clientId ? `<div style="font-size:0.72rem;color:var(--gray)">Céd./RUC ${escapeHtml(q.clientId)}</div>` : ""}</td>\n      <td>${tipoClienteLabel(q)}</td>\n      <td>${escapeHtml(q.plan) || "—"}</td>\n      <td style="font-weight:700">$${(q.total || 0).toFixed(2)}</td>\n      <td><span class="badge-status" style="${estiloBadge(q.status)}">${escapeHtml(statusLabel(q.status))}</span></td>\n      <td style="min-width:140px">${procesoSelectHtml(q)}</td>\n      <td style="font-size:0.8rem;color:var(--gray-l)">${escapeHtml(q.createdAt) || "—"}</td>\n      <td>\n        <button class="btn btn-sm btn-outline" onclick="viewQuote('${escapeJsAttr(q.id)}')">Ver</button>\n      </td>\n    </tr>`).join("");
+  tbody.innerHTML = pg.items.map(q => `\n    <tr style="${estiloFila(q.status)}">\n      <td style="color:var(--gray-l);font-size:0.78rem">${escapeHtml(quoteNumLabel(q))}${q.facturaNumero ? `<div style="font-size:0.68rem;color:#86efac;margin-top:2px">${docCotizacion(q) || "Doc."} #${escapeHtml(q.facturaNumero)}</div>` : ""}</td>\n      <td><div style="font-weight:600">${escapeHtml(q.clientName)}</div><div style="font-size:0.75rem;color:var(--gray-l)">${escapeHtml(q.email) || ""}</div>${q.clientId ? `<div style="font-size:0.72rem;color:var(--gray)">Céd./RUC ${escapeHtml(q.clientId)}</div>` : ""}</td>\n      <td>${tipoClienteLabel(q)}</td>\n      <td>${escapeHtml(q.plan) || "—"}</td>\n      <td style="font-weight:700">${q.gratis ? '<span style="color:#86efac">Gratis</span>' : "$" + (q.total || 0).toFixed(2)}</td>\n      <td><span class="badge-status" style="${estiloBadge(q.status)}">${escapeHtml(statusLabel(q.status))}</span></td>\n      <td style="min-width:140px">${procesoSelectHtml(q)}</td>\n      <td style="font-size:0.8rem;color:var(--gray-l)">${escapeHtml(q.createdAt) || "—"}</td>\n      <td>\n        <button class="btn btn-sm btn-outline" onclick="viewQuote('${escapeJsAttr(q.id)}')">Ver</button>\n      </td>\n    </tr>`).join("");
 }
 
 // El resumen vive en la página Dashboard; aquí no hay nada que actualizar.
@@ -1606,21 +1626,26 @@ function renderQFinancialSummary(total, abono, pagado, pendiente, prog) {
 }
 
 function updateQFinancials(id) {
-  const total = parseFloat(document.getElementById("qTotalInput")?.value) || 0;
+  const gratis = !!document.getElementById("qGratis")?.checked, valor = parseFloat(document.getElementById("qTotalInput")?.value) || 0, total = gratis ? 0 : valor;
+  [ "qTotalCampo", "qPagosCaja" ].forEach(x => { const e = document.getElementById(x); if (e) e.style.display = gratis ? "none" : ""; });
   const abono = parseFloat(document.getElementById("qAbonoInput")?.value) || 0;
   const pagado = parseFloat(document.getElementById("qPagadoInput")?.value) || 0;
   const pendiente = Math.max(0, total - abono - pagado);
   const prog = total > 0 ? Math.min(100, Math.round((abono + pagado) / total * 100)) : 0;
   const el = document.getElementById("qFinancialSummary");
-  if (el) el.innerHTML = renderQFinancialSummary(total, abono, pagado, pendiente, prog);
-  const txt = document.getElementById("qDocTxt");
-  if (txt) txt.textContent = JansPagos.doc(total, abono + pagado) || "Recibo";
+  if (el) el.innerHTML = gratis ? resumenGratis(valor) : renderQFinancialSummary(total, abono, pagado, pendiente, prog);
+  pintarPago("qDocTxt", JansPagos.doc(total, abono + pagado), gratis);
   if (plazosCot) plazosCot.refrescar();
 }
 
 function changeQuoteStatus(id, status) {
   const q = state.quotes.find(x => x.id === id);
   if (!q) return;
+  // Al confirmar queda fijado el bloqueo: si luego cambia el predeterminado, esta no se mueve
+  if (estadoBase(status) === "confirmed" && !q.bloqueo) {
+    q.bloqueo = ventanaCotDe(q) ? bloqueoCot.leer() : bloqueoDe(q);
+    guardarBloqueoCot(q);
+  }
   q.status = status;
   localStorage.setItem("jans_quotes", JSON.stringify(state.quotes));
   if (sbClient) {
@@ -1676,20 +1701,35 @@ async function sincronizarCalendario(q) {
   if (!await liberarCalendario(q)) showToast("No se pudo liberar el día en el calendario. Revísalo en Calendario.", "error");
 }
 
+let bloqueoCot = null;
+// Las horas del evento van en el nombre del plan: "Cobertura de Evento — Boda (4 h × $50.00)"
+const duracionCot = q => q.eventoData?.horas || parseFloat((/^Cobertura de Evento.*\((\d+(?:\.\d+)?) h/.exec(q.plan || "") || [])[1]) || 1;
+const yaBloqueada = q => [ "confirmed", "completed" ].includes(estadoBase(q.status));
+/** Margen de la cotización: el suyo; si no tiene, el predeterminado (las ya confirmadas se bloquearon con 2 horas). */
+const bloqueoDe = q => q.bloqueo || (yaBloqueada(q) ? JansBloqueo.FABRICA : JansBloqueo.predeterminado("cotizaciones"));
+const ventanaCotDe = q => !!bloqueoCot && document.getElementById("qTotalInput")?.dataset.qid === String(q.id) && document.getElementById("quoteModal").classList.contains("open");
+async function guardarBloqueoCot(q) {
+  if (!sbClient) return true;
+  const b = q.bloqueo || {};
+  try {
+    const {error: error} = await sbClient.from("cotizaciones").update({ bloqueo_antes: b.antes ?? null, bloqueo_despues: b.despues ?? null, bloqueo_unidad: b.unidad ?? null }).eq("id", q.id);
+    if (error && /bloqueo_/.test(error.message || "")) setTimeout(() => showToast("El bloqueo se aplicó, pero la cotización no lo recordará en otro equipo: falta ejecutar 14-bloqueo-predeterminado.sql en Supabase", "error"), 400);
+    return !error;
+  } catch (e) {
+    return false;
+  }
+}
 async function blockCalendarForQuote(q) {
   try {
-    const parts = (q.sessionTime || "0:0").split(":");
-    const hh = parseInt(parts[0]) || 0;
-    // Las horas del evento van en el nombre del plan: "Cobertura de Evento — Boda (4 h × $50.00)"
-    const durHoras = q.eventoData?.horas || parseFloat((/^Cobertura de Evento.*\((\d+(?:\.\d+)?) h/.exec(q.plan || "") || [])[1]) || 1;
     const fecha = q.sessionDate;
     if (!fecha) return;
     let cal = {};
     try {
       cal = JSON.parse(localStorage.getItem("jans_calendar") || "{}");
     } catch (e) {}
-    const horaInicio = Math.max(0, hh - 2);
-    const horaFin = Math.min(23, hh + Math.ceil(durHoras) + 1);
+    const h = JansBloqueo.horario(q.sessionTime, duracionCot(q), bloqueoDe(q));
+    if (!h) return;
+    const horaInicio = h.dia ? null : h.ini, horaFin = h.dia ? null : h.fin;
     const titulo = "Cotizacion " + (q.numero || "") + " - " + q.clientName;
     const evId = "q_" + q.id;
     function dayEventsOf(v) {
@@ -1701,9 +1741,8 @@ async function blockCalendarForQuote(q) {
     const evObj = {
       id: evId,
       type: "event",
-      blockType: "hours",
-      horaInicio: horaInicio,
-      horaFin: horaFin,
+      blockType: h.dia ? "day" : "hours",
+      ...(h.dia ? {} : { horaInicio: horaInicio, horaFin: horaFin }),
       quoteLock: q.id,
       titulo: titulo,
       color: "pink"
@@ -1719,7 +1758,7 @@ async function blockCalendarForQuote(q) {
         titulo: titulo,
         notas: "",
         color: "pink",
-        block_type: "hours",
+        block_type: h.dia ? "day" : "hours",
         hora_inicio: horaInicio,
         hora_fin: horaFin,
         status: "evento"
@@ -1769,13 +1808,20 @@ function aplicarCambiosModal(q) {
   const totalEl = document.getElementById("qTotalInput");
   if (!totalEl || totalEl.dataset.qid !== String(q.id) || !document.getElementById("quoteModal")?.classList.contains("open")) return false;
   const newTotal = parseFloat(totalEl.value);
-  if (!isNaN(newTotal)) q.total = newTotal;
+  const gratis = document.getElementById("qGratis").checked;
+  if (gratis !== !!q.gratis) q.gratis = gratis;
+  if (gratis) q.total = 0;
+  else if (!isNaN(newTotal)) q.total = newTotal;
   q.abono = parseFloat(document.getElementById("qAbonoInput")?.value) || 0;
   q.pagado = parseFloat(document.getElementById("qPagadoInput")?.value) || 0;
   q.metodoAbono = document.getElementById("qMetodoAbonoInput")?.value || "";
   q.metodoCancelacion = document.getElementById("qMetodoCancelacionInput")?.value || "";
   const plan = plazosCot && plazosCot.leer();
-  if (plan || q.planPagos) q.planPagos = plan;
+  if (plan || q.planPagos) q.planPagos = gratis ? null : plan;
+  if (bloqueoCot) {
+    const b = bloqueoCot.leer();
+    if (JSON.stringify(b) !== JSON.stringify(bloqueoDe(q))) q.bloqueo = b;
+  }
   if (Array.isArray(window._modalExtras)) {
     q.addons = window._modalExtras.slice();
   }
@@ -1825,9 +1871,20 @@ async function guardarCotizacionSupabase(q) {
 }
 
 // Antes de generar un PDF o una factura: el documento debe coincidir con lo que se ve y con lo guardado
-async function sincronizarAntesDePDF(q) {
+/** Guarda lo escrito en la ventana. El calendario solo se toca si cambió el bloqueo, para no pisar lo que ajustes allí. */
+async function guardarVentanaCot(q) {
+  const antes = JSON.stringify(q.bloqueo || null), eraGratis = !!q.gratis;
   if (!aplicarCambiosModal(q)) return true;
-  if (await guardarCotizacionSupabase(q)) return true;
+  let ok = await guardarCotizacionSupabase(q);
+  if (ok && eraGratis !== !!q.gratis) ok = await guardarGratisCot(q);
+  if (antes !== JSON.stringify(q.bloqueo || null)) {
+    await guardarBloqueoCot(q);
+    if (yaBloqueada(q) && q.sessionDate && q.sessionTime) await blockCalendarForQuote(q);
+  }
+  return ok;
+}
+async function sincronizarAntesDePDF(q) {
+  if (await guardarVentanaCot(q)) return true;
   showToast("No se pudieron guardar los cambios en Supabase. No se generó el documento.", "error");
   return false;
 }
@@ -1835,9 +1892,7 @@ async function sincronizarAntesDePDF(q) {
 async function saveQuoteChanges(id) {
   const q = state.quotes.find(x => x.id === id);
   if (!q) return;
-  aplicarCambiosModal(q);
-  const ok = await guardarCotizacionSupabase(q);
-  await sincronizarCalendario(q);
+  const ok = await guardarVentanaCot(q);
   if (!ok) {
     showToast("No se pudo guardar en Supabase. Inténtalo de nuevo.", "error");
     return;
@@ -1873,7 +1928,7 @@ function desgloseCotizacion(q, P) {
   const totals = [];
   if (extras.length || ajuste) totals.push({ label: "Subtotal del plan:", value: P.money(plan) });
   if (extras.length) totals.push({ label: `Subtotal de extras y servicios (${extras.length}):`, value: P.money(subExtras) });
-  if (ajuste < 0) totals.push({ label: "Descuento:", value: "-" + P.money(-ajuste), color: JansPDF.GREEN });
+  if (ajuste < 0) totals.push({ label: q.gratis ? "Cortesía:" : "Descuento:", value: "-" + P.money(-ajuste), color: JansPDF.GREEN });
   if (ajuste > 0) totals.push({ label: "Ajuste:", value: "+" + P.money(ajuste) });
   return { items, totals, total, abono, pagado, subExtras, ajuste, pend: Math.max(0, cent(total - abono - pagado)) };
 }
@@ -1908,6 +1963,53 @@ function metodoPagoField(id, label, actual) {
   const opciones = [ "", "Yappy", "Efectivo", "Otro" ];
   if (actual && !opciones.includes(actual)) opciones.push(actual);
   return '<div class="field"><label>' + label + ' <span style="color:var(--gray);font-weight:400">(interno)</span></label><select id="' + id + '">' + opciones.map(o => '<option value="' + escapeHtml(o) + '"' + (o === (actual || "") ? " selected" : "") + ">" + (escapeHtml(o) || "Sin especificar") + "</option>").join("") + "</select></div>";
+}
+
+/** Resumen cuando no se cobra nada. */
+const resumenGratis = valor => '<div style="display:flex;justify-content:space-between;align-items:center;font-weight:700"><span>Total</span><span style="color:#86efac">Gratis</span></div>' + (valor > 0 ? '<div style="font-size:.78rem;color:var(--gray);margin-top:4px">Valor $' + valor.toFixed(2) + ", no se cobra</div>" : "");
+/** Solo se puede marcar gratis si no hay pagos anotados: lo recibido seguiría contando como ingreso. */
+function puedeSerGratis(el, pagado) {
+  if (!el.checked || !(pagado > 0)) return true;
+  el.checked = false;
+  showToast(`Ya tiene $${pagado.toFixed(2)} pagados. Pon los pagos en 0 si los devolviste y vuelve a marcarla gratis.`, "error");
+  return false;
+}
+/** Lo que costaría si se cobrara: plan más extras. */
+const valorCot = q => (parseFloat(q.planPrice) || 0) + (q.addons || []).reduce((s, a) => s + (parseFloat(a.price) || 0), 0);
+function cambiarGratisCot(id) {
+  const n = x => parseFloat(document.getElementById(x).value) || 0;
+  if (puedeSerGratis(document.getElementById("qGratis"), n("qAbonoInput") + n("qPagadoInput"))) updateQFinancials(id);
+}
+async function guardarGratisCot(q) {
+  if (!sbClient) return true;
+  try {
+    const {error: error} = await sbClient.from("cotizaciones").update({ gratis: q.gratis }).eq("id", q.id);
+    if (error && /gratis/.test(error.message || "")) {
+      setTimeout(() => showToast("El total quedó en $0, pero la marca de gratis solo está en este navegador: falta ejecutar 15-gratis.sql en Supabase", "error"), 400);
+      return true;
+    }
+    return !error;
+  } catch (e) {
+    return false;
+  }
+}
+/** Marca junto al botón PDF: dice qué documento saldrá según lo pagado. */
+function pintarPago(id, doc, gratis) {
+  const e = document.getElementById(id);
+  if (!e) return;
+  e.textContent = gratis ? "Gratis" : doc || "Sin abono";
+  e.dataset.doc = gratis ? "Factura" : doc;
+}
+/** Un solo PDF: sin pagos sale la cotización con su saldo; con abono, el recibo; pagada completa, la factura. */
+async function generarPDFCotizacion(id) {
+  const q = state.quotes.find(x => x.id === id);
+  if (!q || !await sincronizarAntesDePDF(q)) return;
+  return docCotizacion(q) ? generateQuoteInvoicePDF(id) : generateQuotePDF(id);
+}
+/** Cómo va el pago, para los detalles del PDF. */
+function estadoPagoCot(q) {
+  const pagado = (parseFloat(q.abono) || 0) + (parseFloat(q.pagado) || 0);
+  return q.gratis ? "Gratis, no se cobra" : !pagado ? "Sin abono" : docCotizacion(q) === "Factura" ? "Pagada en su totalidad" : `Abonado $${pagado.toFixed(2)} de $${(parseFloat(q.total) || 0).toFixed(2)}`;
 }
 
 function viewQuote(id) {
@@ -2010,11 +2112,24 @@ function viewQuote(id) {
     const qId = inp ? inp.dataset.qid : "";
     updateQFinancials(qId);
   }
-  document.getElementById("quoteModalBody").innerHTML = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">' + '<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase">Cliente</div>' + '<div style="font-weight:700">' + escapeHtml(q.clientName) + "</div>" + '<div style="color:var(--gray-l);font-size:0.82rem">' + tipoClienteLabel(q) + " - " + escapeHtml(q.clientId || "") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase">Estado</div>' + '<span id="qStatusBadge" class="badge-status" style="' + estiloBadge(q.status) + '">' + statusLabel(q.status) + "</span></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Telefono</div><div>' + escapeHtml(q.phone || "—") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Email</div><div>' + escapeHtml(q.email || "—") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">📋 Fecha de cotización</div>' + '<input type="date" id="qCreatedAtInput" value="' + escapeHtml(toDateInputVal(q.createdAt)) + '" style="background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:6px 10px;width:100%;outline:none;margin-top:4px" />' + "</div>" + '<div><div style="font-size:.72rem;color:var(--gray)">📸 Fecha de sesión</div><div style="font-weight:600;color:var(--pink-l)">' + escapeHtml(q.sessionDate || "—") + " " + escapeHtml(q.sessionTime || "") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Lugar</div><div>' + escapeHtml(q.location || "—") + "</div></div>" + "</div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Plan &amp; Servicios</span>' + '<div style="background:var(--dark);border-radius:10px;padding:12px 16px;margin-bottom:16px">' + '<div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:6px"><span>' + escapeHtml(q.plan || "Sin plan") + "</span><span>$" + (q.planPrice || 0).toFixed(2) + "</span></div>" + planIncluidoHTML(q.planDatos) + addonsPos + addonsZero + "</div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Extras &amp; Servicios Adicionales</span>' + '<div id="modalExtrasList" style="margin-bottom:12px">' + _buildExtrasHTML() + "</div>" + '<div style="background:var(--dark);border-radius:10px;padding:14px;margin-bottom:10px">' + '<div style="font-size:0.75rem;font-weight:700;color:var(--gray-l);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Desde Servicios Adicionales</div>' + '<div style="display:flex;gap:8px;align-items:center">' + '<select id="modalSASelect" style="flex:1;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none">' + modalSAOptions + "</select>" + '<button onclick="addModalSAExtra()" class="btn btn-pink btn-sm">+ Añadir</button>' + "</div></div>" + '<div style="background:var(--dark);border-radius:10px;padding:14px;margin-bottom:16px">' + '<div style="font-size:0.75rem;font-weight:700;color:var(--gray-l);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Item Personalizado</div>' + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + '<input id="modalCustomName" type="text" placeholder="Nombre del item" style="flex:1;min-width:120px;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none" />' + '<input id="modalCustomPrice" type="number" placeholder="$0.00" min="0" step="0.01" style="width:90px;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none" />' + '<button onclick="addModalCustomExtra()" class="btn btn-outline btn-sm">+ Añadir</button>' + "</div></div>" + '<div class="field" style="margin-bottom:16px"><label>Total cotizacion ($)</label>' + '<input type="number" id="qTotalInput" data-qid="' + escapeHtml(q.id) + '" min="0" step="0.01" value="' + total.toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Control Financiero</span>' + '<div class="form-row" style="margin-bottom:8px">' + '<div class="field"><label>Abono recibido ($)</label><input type="number" id="qAbonoInput" min="0" step="0.01" value="' + abono.toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + '<div class="field"><label>Pago completado ($)</label><input type="number" id="qPagadoInput" min="0" step="0.01" value="' + pagado.toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + "</div>" + '<div class="form-row" style="margin-bottom:8px">' + metodoPagoField("qMetodoAbonoInput", "Método de abono", q.metodoAbono) + metodoPagoField("qMetodoCancelacionInput", "Método de cancelación", q.metodoCancelacion) + "</div>" + '<div id="qPlazos"></div>' + '<div id="qFinancialSummary" style="background:var(--dark);border-radius:10px;padding:14px 16px;margin-bottom:16px">' + renderQFinancialSummary(total, abono, pagado, pendiente, prog) + "</div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Estado</span>' + '<div class="btn-row" style="flex-wrap:wrap;margin-bottom:8px">' + statusBtns + "</div>" + (q.notes ? '<hr class="section-divider"/><span class="section-label-sm">Notas</span><p style="color:var(--gray-l);font-size:0.88rem">' + escapeHtml(q.notes) + "</p>" : "");
+  document.getElementById("quoteModalBody").innerHTML = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">' + '<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase">Cliente</div>' + '<div style="font-weight:700">' + escapeHtml(q.clientName) + "</div>" + '<div style="color:var(--gray-l);font-size:0.82rem">' + tipoClienteLabel(q) + " - " + escapeHtml(q.clientId || "") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray);text-transform:uppercase">Estado</div>' + '<span id="qStatusBadge" class="badge-status" style="' + estiloBadge(q.status) + '">' + statusLabel(q.status) + "</span></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Telefono</div><div>' + escapeHtml(q.phone || "—") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Email</div><div>' + escapeHtml(q.email || "—") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">📋 Fecha de cotización</div>' + '<input type="date" id="qCreatedAtInput" value="' + escapeHtml(toDateInputVal(q.createdAt)) + '" style="background:var(--dark);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:6px 10px;width:100%;outline:none;margin-top:4px" />' + "</div>" + '<div><div style="font-size:.72rem;color:var(--gray)">📸 Fecha de sesión</div><div style="font-weight:600;color:var(--pink-l)">' + escapeHtml(q.sessionDate || "—") + " " + escapeHtml(q.sessionTime || "") + "</div></div>" + '<div><div style="font-size:.72rem;color:var(--gray)">Lugar</div><div>' + escapeHtml(q.location || "—") + "</div></div>" + "</div>" + '<details class="caja-bloqueo"><summary>🔒 <span id="qBloqueoTxt"></span> <strong>Cambiar bloqueo</strong></summary><div><div id="qBloqueoCaja"></div><div style="font-size:.74rem;color:var(--gray);margin-top:8px;line-height:1.5">Solo para esta cotización: se pone en el calendario al confirmarla, y si ya lo está se actualiza al guardar. El valor predeterminado está en <a href="master-config.html?section=bloqueo" style="color:var(--pink-l)">Config → Bloqueo de horas</a>.</div></div></details>' + '<hr class="section-divider"/>' + '<span class="section-label-sm">Plan &amp; Servicios</span>' + '<div style="background:var(--dark);border-radius:10px;padding:12px 16px;margin-bottom:16px">' + '<div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:6px"><span>' + escapeHtml(q.plan || "Sin plan") + "</span><span>$" + (q.planPrice || 0).toFixed(2) + "</span></div>" + planIncluidoHTML(q.planDatos) + addonsPos + addonsZero + "</div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Extras &amp; Servicios Adicionales</span>' + '<div id="modalExtrasList" style="margin-bottom:12px">' + _buildExtrasHTML() + "</div>" + '<div style="background:var(--dark);border-radius:10px;padding:14px;margin-bottom:10px">' + '<div style="font-size:0.75rem;font-weight:700;color:var(--gray-l);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Desde Servicios Adicionales</div>' + '<div style="display:flex;gap:8px;align-items:center">' + '<select id="modalSASelect" style="flex:1;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none">' + modalSAOptions + "</select>" + '<button onclick="addModalSAExtra()" class="btn btn-pink btn-sm">+ Añadir</button>' + "</div></div>" + '<div style="background:var(--dark);border-radius:10px;padding:14px;margin-bottom:16px">' + '<div style="font-size:0.75rem;font-weight:700;color:var(--gray-l);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Item Personalizado</div>' + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + '<input id="modalCustomName" type="text" placeholder="Nombre del item" style="flex:1;min-width:120px;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none" />' + '<input id="modalCustomPrice" type="number" placeholder="$0.00" min="0" step="0.01" style="width:90px;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:0.85rem;padding:8px 12px;outline:none" />' + '<button onclick="addModalCustomExtra()" class="btn btn-outline btn-sm">+ Añadir</button>' + "</div></div>" + '<label style="display:flex;gap:10px;align-items:center;cursor:pointer;background:var(--dark);border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:.88rem"><input type="checkbox" id="qGratis" ' + (q.gratis ? "checked" : "") + ' onchange="cambiarGratisCot(\'' + escapeJsAttr(q.id) + "')\"" + ' style="width:18px;height:18px;accent-color:#22c55e;flex-shrink:0" /><span><strong>Es completamente gratis</strong><br><span style="font-size:.76rem;color:var(--gray-l)">No se cobra nada. Los precios se conservan por si la desmarcas.</span></span></label>' + '<div class="field" id="qTotalCampo" style="margin-bottom:16px"><label>Total cotizacion ($)</label>' + '<input type="number" id="qTotalInput" data-qid="' + escapeHtml(q.id) + '" min="0" step="0.01" value="' + (q.gratis ? valorCot(q) : total).toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Control Financiero</span><div id="qPagosCaja">' + '<div class="form-row" style="margin-bottom:8px">' + '<div class="field"><label>Abono recibido ($)</label><input type="number" id="qAbonoInput" min="0" step="0.01" value="' + abono.toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + '<div class="field"><label>Pago completado ($)</label><input type="number" id="qPagadoInput" min="0" step="0.01" value="' + pagado.toFixed(2) + '" oninput="updateQFinancials(\'' + escapeJsAttr(q.id) + "')\" /></div>" + "</div>" + '<div class="form-row" style="margin-bottom:8px">' + metodoPagoField("qMetodoAbonoInput", "Método de abono", q.metodoAbono) + metodoPagoField("qMetodoCancelacionInput", "Método de cancelación", q.metodoCancelacion) + "</div>" + '<div id="qPlazos"></div></div>' + '<div id="qFinancialSummary" style="background:var(--dark);border-radius:10px;padding:14px 16px;margin-bottom:16px">' + renderQFinancialSummary(total, abono, pagado, pendiente, prog) + "</div>" + '<hr class="section-divider"/>' + '<span class="section-label-sm">Estado</span>' + '<div class="btn-row" style="flex-wrap:wrap;margin-bottom:8px">' + statusBtns + "</div>" + (q.notes ? '<hr class="section-divider"/><span class="section-label-sm">Notas</span><p style="color:var(--gray-l);font-size:0.88rem">' + escapeHtml(q.notes) + "</p>" : "");
   montarPlazosCot(q);
   const fEl = document.getElementById("quoteModalFooter");
-  if (fEl) fEl.innerHTML = '<button class="btn btn-pink" onclick="saveQuoteChanges(\'' + escapeJsAttr(q.id) + "')\">" + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>Guardar' + "</button>" + '<button class="btn btn-outline" onclick="generateQuotePDF(\'' + escapeJsAttr(q.id) + "')\">PDF</button>" + '<button class="btn btn-outline" onclick="generateQuoteInvoicePDF(\'' + escapeJsAttr(q.id) + "')\"><span id=\"qDocTxt\">" + (docCotizacion(q) || "Recibo") + "</span></button>" + '<button class="btn btn-ghost" onclick="closeModal(\'quoteModal\')">Cancelar</button>' + '<button class="btn btn-red" onclick="deleteQuote(\'' + escapeJsAttr(q.id) + "')\">Eliminar</button>";
+  if (fEl) {
+    const id = escapeJsAttr(q.id);
+    fEl.innerHTML = `
+    <button class="btn btn-pink" onclick="saveQuoteChanges('${id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg> Guardar</button>
+    <button class="btn btn-outline" onclick="generarPDFCotizacion('${id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> PDF <span id="qDocTxt" class="pago"></span></button>
+    <span class="sep"></span>
+    <button class="btn btn-ghost borrar" onclick="deleteQuote('${id}')">Eliminar</button>`;
+  }
+  bloqueoCot = JansBloqueo.montar(document.getElementById("qBloqueoCaja"), {
+    valor: bloqueoDe(q),
+    sesion: () => ({ hora: q.sessionTime, duracion: duracionCot(q) }),
+    alCambiar: t => { document.getElementById("qBloqueoTxt").textContent = t; }
+  });
   openModal("quoteModal");
+  updateQFinancials(q.id);
 }
 
 function showPDF(id) {
@@ -2100,7 +2215,6 @@ function fmtFechaPDF(str) {
 async function generateQuotePDF(id) {
   const q = state.quotes.find(x => x.id === id);
   if (!q) return;
-  if (!await sincronizarAntesDePDF(q)) return;
   const comp = pdfCompanyInfo();
   const qNum = q.numero || "COT-" + String(state.quotes.indexOf(q) + 1).padStart(3, "0");
   const P = JansPDF.create({
@@ -2118,14 +2232,15 @@ async function generateQuotePDF(id) {
   P.section("DATOS DE LA RESERVA");
   P.twoCols(
     [ [ "Cliente:", q.clientName ], [ "Teléfono:", q.phone || "—" ], [ "Email:", q.email || "—" ], [ "# Cotización:", qNum ] ],
-    [ [ "Fecha de sesión:", fmtFechaPDF(q.sessionDate) ], [ "Hora:", q.sessionTime || "—" ], [ "Plan:", q.plan || "—" ], [ "Estado:", statusLabel(q.status) ] ].concat(q.location ? [ [ "Lugar:", q.location ] ] : []),
+    [ [ "Fecha de sesión:", fmtFechaPDF(q.sessionDate) ], [ "Hora:", q.sessionTime || "—" ], [ "Plan:", q.plan || "—" ], [ "Estado:", statusLabel(q.status) ], [ "Pago:", estadoPagoCot(q) ] ].concat(q.location ? [ [ "Lugar:", q.location ] ] : []),
     { labelW: 29 }
   );
   const { items, totals, total, abono, pagado, pend } = desgloseCotizacion(q, P);
-  totals.push({ label: "Total:", value: P.money(total), big: true, color: [ 30, 30, 30 ] });
+  if (q.gratis) totals.push({ label: "Total a pagar:", value: "GRATIS", big: true, color: JansPDF.GREEN });
+  else totals.push({ label: "Total:", value: P.money(total), big: true, color: [ 30, 30, 30 ] });
   if (abono > 0) totals.push({ label: "Abonado:", value: P.money(abono), color: JansPDF.GREEN });
   if (pagado > 0) totals.push({ label: "Pago adicional:", value: P.money(pagado), color: JansPDF.GREEN });
-  totals.push({ label: "Saldo pendiente:", value: P.money(pend), big: true });
+  if (!q.gratis) totals.push({ label: "Saldo pendiente:", value: P.money(pend), big: true });
   P.table({ title: "RESUMEN DE PAGO", items: items, totals: totals });
   P.notes(q.notes);
   P.save("Confirmacion_" + (q.clientName || "cliente").replace(/\s+/g, "_") + "_" + qNum + ".pdf", "Gracias por confiar en nosotros", pdfCompanyFooterLine(comp));
@@ -2150,7 +2265,6 @@ async function getOrAssignQuoteFactura(q) {
 async function generateQuoteInvoicePDF(id) {
   const q = state.quotes.find(x => x.id === id);
   if (!q) return;
-  if (!await sincronizarAntesDePDF(q)) return;
   const comp = pdfCompanyInfo();
   const qNum = q.numero || "COT-" + String(state.quotes.indexOf(q) + 1).padStart(3, "0");
   const tipo = docCotizacion(q), esFactura = tipo === "Factura";
@@ -2165,7 +2279,7 @@ async function generateQuoteInvoicePDF(id) {
   const left = [ [ "Nombre:", q.clientName ], [ "Cédula/RUC:", q.clientId || "—" ], [ "Teléfono:", q.phone || "—" ], [ "Email:", q.email || "—" ] ];
   if (q.clientType === "juridica" && q.razonSocial) left.push([ "Razón Social:", q.razonSocial ]);
   if (q.address) left.push([ "Dirección:", q.address ]);
-  const right = [ [ "Fecha de sesión:", fmtFechaPDF(q.sessionDate) ], [ "Hora:", q.sessionTime || "—" ], [ "Estado:", statusLabel(q.status) ], [ "Origen:", qNum ] ];
+  const right = [ [ "Fecha de sesión:", fmtFechaPDF(q.sessionDate) ], [ "Hora:", q.sessionTime || "—" ], [ "Estado:", statusLabel(q.status) ], [ "Pago:", estadoPagoCot(q) ], [ "Origen:", qNum ] ];
   if (q.location) right.push([ "Lugar:", q.location ]);
   P.twoCols(left, right, { labelW: 29 });
   const { items, totals, total, abono, pagado, pend, subExtras, ajuste } = desgloseCotizacion(q, P);
@@ -2175,6 +2289,7 @@ async function generateQuoteInvoicePDF(id) {
   totals.push({ label: "Cancelación completa:", value: pend <= 0 ? "PAGADO EN TOTALIDAD" : "Pendiente: " + P.money(pend), color: pend <= 0 ? JansPDF.GREEN : JansPDF.PINK });
   P.table({ title: "PLANES Y SERVICIOS", items: items, totals: totals, highlight: { label: esFactura ? "TOTAL FACTURADO" : "TOTAL DE LA RESERVA", value: P.money(total) } });
   JansPagos.tablaPDF(P, q.planPagos);
+  P.notes(q.notes);
   const stubRight = [ [ "Cliente:", q.clientName ], [ "Teléfono:", q.phone || "—" ] ];
   if (subExtras > 0) stubRight.push([ "Adicionales:", "+" + P.money(subExtras) ]);
   if (ajuste) stubRight.push([ ajuste < 0 ? "Descuento:" : "Ajuste:", (ajuste < 0 ? "-" : "+") + P.money(Math.abs(ajuste)) ]);
@@ -2270,6 +2385,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   updateQPlanSelect();
   document.getElementById("qTime").addEventListener("input", () => { if (esEvento()) recalcEvento(); });
   cargarPlantillas();
+  JansBloqueo.cargar(sbClient);
   loadProcesoOptions();
   const fq = fetchQuotes();
   refreshCotizacionCatalogData();
